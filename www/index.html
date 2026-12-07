@@ -2,112 +2,77 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>micro:bit V2 NUS 控制台</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>micro:bit V2 NUS Shell</title>
 <style>
   :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#c9d1d9;
           --accent:#58a6ff; --ok:#3fb950; --err:#f85149; --dim:#8b949e; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text);
-         font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:14px; }
-  header { padding:12px 16px; background:var(--panel); border-bottom:1px solid var(--border);
-           display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-  header h1 { font-size:16px; margin:0; color:var(--accent); }
-  .status { padding:4px 10px; border-radius:12px; font-size:12px; background:#21262d; }
+  html,body { height:100%; margin:0; overflow:hidden; }
+  body { background:var(--bg); color:var(--text);
+         font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:14px;
+         display:flex; flex-direction:column; }
+  header { flex:none; padding:6px 10px; background:var(--panel); border-bottom:1px solid var(--border);
+           display:flex; align-items:center; gap:8px; }
+  header h1 { font-size:13px; margin:0; color:var(--accent); white-space:nowrap; }
+  .status { padding:3px 8px; border-radius:10px; font-size:11px; background:#21262d; white-space:nowrap; }
   .status.on { color:var(--ok); } .status.err { color:var(--err); }
   button { background:#21262d; color:var(--text); border:1px solid var(--border);
-           border-radius:6px; padding:8px 14px; cursor:pointer; font-family:inherit; font-size:14px; }
+           border-radius:5px; padding:5px 10px; cursor:pointer; font-family:inherit; font-size:12px; }
   button:hover:not(:disabled) { border-color:var(--accent); }
-  button:disabled { opacity:.45; cursor:not-allowed; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
   button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-  .main { display:grid; grid-template-columns:1fr 340px; gap:12px; padding:12px; height:calc(100vh - 56px); }
-  @media (max-width:760px) { .main { grid-template-columns:1fr; height:auto; }
-    #termPanel { min-height:50vh; } }
-  .panel { background:var(--panel); border:1px solid var(--border); border-radius:8px;
-           display:flex; flex-direction:column; overflow:hidden; }
-  .panel h2 { font-size:13px; margin:0; padding:10px 12px; border-bottom:1px solid var(--border);
-              color:var(--dim); font-weight:normal; }
-  #term { flex:1; min-height:280px; overflow-y:auto; padding:12px; white-space:pre-wrap;
-          word-break:break-all; line-height:1.5; }
-  .input-row { display:flex; border-top:1px solid var(--border); }
-  #cmd { flex:1; background:transparent; border:0; color:var(--text); padding:12px;
+  #term { flex:1; min-height:0; overflow-y:auto; padding:10px 12px; white-space:pre-wrap;
+          word-break:break-all; line-height:1.45; }
+  #inputline { flex:none; display:flex; align-items:center; gap:6px; padding:6px 10px;
+               border-top:1px solid var(--border); background:var(--panel); }
+  #prompt { color:var(--ok); white-space:nowrap; font-size:13px; }
+  #cmd { flex:1; min-width:0; background:transparent; border:0; color:var(--text);
          font-family:inherit; font-size:14px; outline:none; }
-  .side { padding:12px; overflow-y:auto; }
-  .side h2 { margin:0 0 10px; font-size:13px; color:var(--dim); }
-  .field { margin-bottom:12px; }
-  .field label { display:block; font-size:12px; color:var(--dim); margin-bottom:5px; }
-  input[type=text] { width:100%; background:var(--bg); color:var(--text);
-                     border:1px solid var(--border); border-radius:6px; padding:8px; font-family:inherit; }
-  input[type=file] { font-size:12px; max-width:100%; }
-  .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
-  .btn-row button { flex:1; min-width:90px; }
-  .log { font-size:12px; color:var(--dim); margin-top:8px; min-height:18px; }
-  .progress { height:6px; background:var(--bg); border-radius:3px; overflow:hidden; margin-top:8px; }
-  .progress > div { height:100%; background:var(--accent); width:0%; transition:width .1s; }
-  .hint { font-size:11px; color:var(--dim); line-height:1.6; margin-top:6px; }
+  #send { padding:5px 12px; }
+  #filebar { flex:none; padding:7px 10px; background:var(--panel); border-top:1px solid var(--border);
+             display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  #filebar .title { font-size:11px; color:var(--dim); white-space:nowrap; }
+  #file { font-size:11px; max-width:160px; }
+  #remoteName { width:100px; background:var(--bg); color:var(--text); border:1px solid var(--border);
+                border-radius:5px; padding:5px 7px; font-family:inherit; font-size:12px; }
+  #upload { padding:5px 10px; }
+  #progress-wrap { flex:1; min-width:60px; height:5px; background:var(--bg); border-radius:3px; overflow:hidden; }
+  #bar { height:100%; background:var(--accent); width:0%; transition:width .15s; }
+  #log { font-size:11px; color:var(--dim); min-width:120px; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>
 </head>
 <body>
-<!-- Capacitor runtime + BLE plugin bundle (native app only).
-     In native builds these are generated/copied by the CI workflow.
-     In the browser they may 404; capability check then falls back to
-     navigator.bluetooth. -->
-<script src="capacitor.js" onerror=""></script>
-<script src="bluetoothle-bundle.js" onerror=""></script>
-<script src="ble-adapter.js"></script>
 <header>
-  <h1>micro:bit V2 NUS 控制台</h1>
+  <h1>micro:bit NUS</h1>
   <span id="status" class="status">未连接</span>
-  <button id="connect" class="primary">连接蓝牙</button>
+  <button id="connect" class="primary">连接</button>
   <button id="disconnect" disabled>断开</button>
 </header>
 
-<div class="main">
-  <div class="panel" id="termPanel">
-    <h2>REPL 终端</h2>
-    <div id="term">micro:bit V2 NUS 控制台
-连接蓝牙 → 进入 REPL → 输入 Python 命令（回车发送）。
-传输文件会自动启动板子接收，无需键盘。
-
-</div>
-    <div class="input-row">
-      <input id="cmd" placeholder="Python 命令，回车发送（如 1+1），↑↓ 历史" disabled>
-      <button id="send" disabled>发送</button>
-    </div>
-  </div>
-
-  <div class="side">
-    <h2>控制</h2>
-    <div class="btn-row">
-      <button id="replOn" disabled>进入 REPL</button>
-      <button id="replOff" disabled>退出 REPL</button>
-    </div>
-
-    <h2>传输 Python 文件（整文件）</h2>
-    <div class="field">
-      <label>选择 .py 文件</label>
-      <input type="file" id="file" accept=".py,.txt">
-    </div>
-    <div class="field">
-      <label>板子上保存的文件名（留空用本地名）</label>
-      <input type="text" id="remoteName" placeholder="demo.py">
-    </div>
-    <button id="upload" class="primary" style="width:100%" disabled>传输文件到板子</button>
-    <div class="progress"><div id="bar"></div></div>
-    <div id="log" class="log"></div>
-
-    <h2 style="margin-top:16px">板子文件</h2>
-    <button id="ls" style="width:100%" disabled>列出文件（输出到终端）</button>
-
-    <div class="hint">
-      1. 板子先复位进 shell（不按 A 键）<br>
-      2. 本页需 HTTPS 或 localhost（Web Bluetooth 要求安全上下文）<br>
-      3. 传输用 write-with-response 逐包确认， reliable<br>
-      4. 文件边收边写 flash，最大约 30 秒超时
-    </div>
-  </div>
+<div id="term">micro:bit V2 NUS Shell
+输入 help 查看命令。连接蓝牙后输入 repl 进入 Python REPL。
+底部固定区域用于传输 .py 文件。
 </div>
 
+<div id="inputline">
+  <span id="prompt">&gt;</span>
+  <input id="cmd" placeholder="输入命令..." autocomplete="off" autocapitalize="off" spellcheck="false">
+  <button id="send">发送</button>
+</div>
+
+<div id="filebar">
+  <span class="title">文件传输</span>
+  <input type="file" id="file" accept=".py,.txt">
+  <input type="text" id="remoteName" placeholder="板子文件名">
+  <button id="upload" class="primary" disabled>传输</button>
+  <div id="progress-wrap"><div id="bar"></div></div>
+  <span id="log"></span>
+</div>
+
+<script src="capacitor.js" onerror=""></script>
+<script src="bluetoothle-bundle.js" onerror=""></script>
+<script src="ble-adapter.js"></script>
 <script>
 const SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const RX_UUID      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
@@ -115,50 +80,33 @@ const TX_UUID      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 let device, rxChar, txChar, connected = false, replMode = false, uploading = false;
-let ackWaiter = null;
+let ackWaiter = null, ackBuffer = '';
 const $ = id => document.getElementById(id);
 const term = $('term');
 function log(s) { term.textContent += s; term.scrollTop = term.scrollHeight; }
+function setPrompt() { $('prompt').textContent = !connected ? '> ' : (replMode ? '>>> ' : 'microbit> '); }
+setPrompt();
 
-// Capability check: native Capacitor app uses the BLE plugin; browser uses
-// navigator.bluetooth (needs Chrome/Edge + HTTPS/localhost).
+// Capability check
 (function checkCapability() {
   const st = $('status');
   if (window.NUSAdapter && window.NUSAdapter.native) {
     if (window.NUSAdapter.error) {
-      st.textContent = 'BLE 插件未加载'; st.className = 'status err';
-      $('connect').disabled = true;
-      log('【BLE 插件未加载】' + window.NUSAdapter.error + '\n\n');
+      st.textContent = 'BLE 插件未加载'; st.className = 'status err'; $('connect').disabled = true;
     }
-    return;   // native: plugin handles BLE, no Web Bluetooth needed
+    return;   // native: plugin handles BLE
   }
   if (!('bluetooth' in navigator)) {
-    st.textContent = 'Web Bluetooth 不可用';
-    st.className = 'status err';
-    $('connect').disabled = true;
-    let why = '';
-    if (location.protocol === 'file:') {
-      why = '· 当前是 file:// 本地文件打开——Chrome 禁止 file:// 页面使用蓝牙（即使已装 Chrome）。\n' +
-            '  必须用 HTTPS 或 localhost 访问本页才行（见下方说明）。\n';
-    } else if (location.protocol === 'http:' &&
-               location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-      why = '· 当前是 http:// 普通地址——Web Bluetooth 要求 HTTPS。\n';
-    } else {
-      why = '· 当前浏览器不支持 Web Bluetooth（鸿蒙自带浏览器 ArkWeb 不支持，请装 Chrome APK；电脑请用 Chrome/Edge）。\n';
-    }
-    log('【蓝牙不可用】Web Bluetooth 未启用。\n' + why + '\n');
-    return;
-  }
-  if (!window.isSecureContext) {
-    st.textContent = '非安全上下文，需 HTTPS';
-    st.className = 'status err';
-    $('connect').disabled = true;
-    log('【需要 HTTPS】Web Bluetooth 要求 HTTPS 或 localhost。\n' +
-        '请通过 serve.py 启动的 https:// 地址访问本页。\n\n');
+    st.textContent = '蓝牙不可用'; st.className = 'status err'; $('connect').disabled = true;
+    log('【蓝牙不可用】' + (location.protocol === 'file:'
+      ? 'file:// 下 Chrome 禁止 Web Bluetooth，请用 HTTPS 访问。'
+      : '请用 Chrome/Edge（鸿蒙自带浏览器不支持）。') + '\n');
+  } else if (!window.isSecureContext) {
+    st.textContent = '需 HTTPS'; st.className = 'status err'; $('connect').disabled = true;
+    log('【需要 HTTPS】Web Bluetooth 要求 HTTPS 或 localhost。\n');
   }
 })();
 
-let ackBuffer = '';   // accumulate ACK text so an early ACK is never missed
 function onNotify(event) {
   const v = event.target.value;
   const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
@@ -169,18 +117,15 @@ function onNotify(event) {
   if (ackWaiter && /(RECV_OK|ERR |TIMEOUT|READY)/.test(ackBuffer)) {
     const got = ackBuffer;
     clearTimeout(ackWaiter.timer);
-    ackWaiter.resolve(got);
-    ackWaiter = null;
-    ackBuffer = '';
+    ackWaiter.resolve(got); ackWaiter = null; ackBuffer = '';
   }
 }
 
-$('connect').onclick = async () => {
+async function doConnect() {
+  if (connected) { log('已连接。\n'); return; }
   try {
-    const ble = (window.NUSAdapter && window.NUSAdapter.native)
-      ? window.NUSAdapter : navigator.bluetooth;
-    const opts = (window.NUSAdapter && window.NUSAdapter.native)
-      ? {} : { filters: [{ services: [SERVICE_UUID] }] };
+    const ble = (window.NUSAdapter && window.NUSAdapter.native) ? window.NUSAdapter : navigator.bluetooth;
+    const opts = (window.NUSAdapter && window.NUSAdapter.native) ? {} : { filters: [{ services: [SERVICE_UUID] }] };
     device = await ble.requestDevice(opts);
     device.addEventListener('gattserverdisconnected', onDisconnected);
     const server = await device.gatt.connect();
@@ -192,32 +137,26 @@ $('connect').onclick = async () => {
     connected = true;
     $('status').textContent = '已连接 ' + (device.name || 'microbit');
     $('status').className = 'status on';
-    $('connect').disabled = true; $('disconnect').disabled = false;
-    $('cmd').disabled = false; $('send').disabled = false;
-    $('replOn').disabled = false; $('upload').disabled = false; $('ls').disabled = false;
-    log('\n[已连接]\n');
+    $('connect').disabled = true; $('disconnect').disabled = false; $('upload').disabled = false;
+    setPrompt();
+    log('\n[已连接] 输入 repl 进入 REPL，或 help 查看命令。\n');
   } catch (e) {
-    $('status').textContent = '连接失败: ' + e.message;
-    $('status').className = 'status err';
+    $('status').textContent = '连接失败'; $('status').className = 'status err';
     log('\n[连接失败: ' + e.message + ']\n');
   }
-};
+}
+$('connect').onclick = doConnect;
 
-$('disconnect').onclick = () => { if (device?.gatt?.connected) device.gatt.disconnect(); };
 function onDisconnected() {
   connected = false; replMode = false;
   $('status').textContent = '未连接'; $('status').className = 'status';
-  $('connect').disabled = false; $('disconnect').disabled = true;
-  $('cmd').disabled = true; $('send').disabled = true;
-  $('replOn').disabled = true; $('replOff').disabled = true;
-  $('upload').disabled = true; $('ls').disabled = true;
-  log('\n[断开]\n');
+  $('connect').disabled = false; $('disconnect').disabled = true; $('upload').disabled = true;
+  setPrompt(); log('\n[断开]\n');
 }
+$('disconnect').onclick = () => { if (device?.gatt?.connected) device.gatt.disconnect(); };
 
-// Write with response. Chunk <= 20 bytes with a delay between chunks:
-// the board runs Python code in the BLE SWI2 interrupt handler, so blasting
-// packets back-to-back overflows the SoftDevice queue and asserts the board.
-const WRITE_DELAY_MS = 25;
+// BLE write: 20-byte chunks with delay (board handles BLE events in SWI2 ISR)
+const WRITE_DELAY_MS = 25, LINE_DELAY_MS = 30;
 async function writeNUS(str) {
   const data = enc.encode(str);
   for (let i = 0; i < data.length; i += 20) {
@@ -225,33 +164,73 @@ async function writeNUS(str) {
     if (i + 20 < data.length) await new Promise(r => setTimeout(r, WRITE_DELAY_MS));
   }
 }
-// Between file lines, longer pause so the shell loop can drain RX.
-const LINE_DELAY_MS = 30;
 
-$('replOn').onclick = async () => {
-  if (!connected) return;
+function waitAck(ms) {
+  if (ackBuffer && /(RECV_OK|ERR |TIMEOUT|READY)/.test(ackBuffer)) {
+    const got = ackBuffer; ackBuffer = ''; return Promise.resolve(got);
+  }
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { ackWaiter = null; resolve(null); }, ms);
+    ackWaiter = { resolve, timer };
+  });
+}
+
+// ---- shell commands ----
+function printHelp() {
+  log('命令：\n' +
+      '  connect   - 连接蓝牙\n' +
+      '  disconnect- 断开\n' +
+      '  repl      - 进入 Python REPL\n' +
+      '  exit      - 退出 REPL 回 shell\n' +
+      '  ls        - 列出板子文件\n' +
+      '  clear     - 清屏\n' +
+      '  help      - 本帮助\n' +
+      'REPL 模式下直接输入 Python 代码（回车发送）。\n' +
+      '文件传输用下方固定区域。\n');
+}
+
+async function enterRepl() {
+  if (!connected) { log('先连接蓝牙。\n'); return; }
+  if (replMode) { log('已在 REPL。\n'); return; }
   await writeNUS('~REPL~');
-  replMode = true;
-  $('replOn').disabled = true; $('replOff').disabled = false;
-  log('\n[进入 REPL]\n');
-};
-$('replOff').onclick = async () => {
-  if (!connected) return;
-  // In REPL, this line is executed by the REPL itself.
+  replMode = true; setPrompt(); log('[进入 REPL]\n');
+}
+async function exitRepl() {
+  if (!replMode) { log('不在 REPL。\n'); return; }
   await writeNUS('import nus; nus.repl_off()\n');
-  replMode = false;
-  $('replOn').disabled = false; $('replOff').disabled = true;
-  log('\n[退出 REPL]\n');
-};
+  replMode = false; setPrompt(); log('[退出 REPL]\n');
+}
+async function listFiles() {
+  if (!connected) { log('先连接蓝牙。\n'); return; }
+  await writeNUS('import os; print("\\n".join(os.listdir()))\n');
+}
 
 const history = []; let histIdx = 0;
 async function sendCmd() {
-  if (!connected) return;
-  const cmd = $('cmd').value;
-  if (!cmd) return;
-  await writeNUS(cmd + '\n');
-  history.push(cmd); histIdx = history.length;
+  const line = $('cmd').value;
+  if (!line) return;
   $('cmd').value = '';
+  log($('prompt').textContent + line + '\n');
+  history.push(line); histIdx = history.length;
+
+  // REPL mode: every line is Python code
+  if (replMode) { await writeNUS(line + '\n'); return; }
+
+  // shell commands
+  const parts = line.trim().split(/\s+/);
+  const c = parts[0].toLowerCase();
+  switch (c) {
+    case 'help': printHelp(); break;
+    case 'connect': await doConnect(); break;
+    case 'disconnect': onDisconnected(); if (device?.gatt?.connected) device.gatt.disconnect(); break;
+    case 'repl': await enterRepl(); break;
+    case 'exit': case 'quit': await exitRepl(); break;
+    case 'ls': await listFiles(); break;
+    case 'clear': term.textContent = ''; break;
+    default:
+      if (!connected) log('未连接。输入 connect 连接蓝牙。\n');
+      else log('未知命令: ' + c + '（输入 help，或 repl 进入 Python REPL）\n');
+  }
 }
 $('send').onclick = sendCmd;
 $('cmd').addEventListener('keydown', e => {
@@ -260,57 +239,42 @@ $('cmd').addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown') { e.preventDefault(); if (histIdx < history.length) $('cmd').value = history[++histIdx] || ''; }
 });
 
-function waitAck(ms) {
-  // Do NOT clear ackBuffer here: messages may arrive between the write and
-  // this call. Callers clear it before sending the command that triggers ACK.
-  if (ackBuffer && /(RECV_OK|ERR |TIMEOUT|READY)/.test(ackBuffer)) {
-    const got = ackBuffer; ackBuffer = '';
-    return Promise.resolve(got);
-  }
-  return new Promise(resolve => {
-    const timer = setTimeout(() => { ackWaiter = null; resolve(null); }, ms);
-    ackWaiter = { resolve, timer };
-  });
-}
-
+// ---- file upload (bottom bar) ----
 $('upload').onclick = async () => {
   if (!connected || uploading) return;
   const file = $('file').files[0];
-  if (!file) { $('log').textContent = '请先选择 .py 文件'; return; }
+  if (!file) { $('log').textContent = '请先选文件'; return; }
+  if (replMode) { $('log').textContent = '请先 exit 退出 REPL'; return; }
   uploading = true; $('upload').disabled = true; $('bar').style.width = '0%';
   const name = ($('remoteName').value || file.name).replace(/[^a-zA-Z0-9_.-]/g, '_') || 'upload.py';
   try {
-    $('log').textContent = '启动接收 ' + name + ' ...';
-    ackBuffer = '';   // clear before triggering ACK
+    $('log').textContent = '启动接收...';
+    ackBuffer = '';
     await writeNUS('~RECV:' + name + '~');
     const ready = await waitAck(6000);
-    if (!ready || !ready.includes('READY')) throw new Error('板子未就绪: ' + (ready || '超时'));
+    if (!ready || !ready.includes('READY')) throw new Error('板子未就绪');
     const text = await file.text();
     const lines = text.split(/\r?\n/);
     while (lines.length && lines[lines.length-1].trim() === '') lines.pop();
-    $('log').textContent = '传输 ' + lines.length + ' 行 ...';
+    $('log').textContent = '传输 ' + lines.length + ' 行';
     for (let i = 0; i < lines.length; i++) {
       await writeNUS(lines[i] + '\n');
       $('bar').style.width = ((i+1)/lines.length*95).toFixed(0) + '%';
       await new Promise(r => setTimeout(r, LINE_DELAY_MS));
     }
-    ackBuffer = '';   // clear before EOF will trigger RECV_OK
+    ackBuffer = '';
     await writeNUS('~EOF~\n');
     $('bar').style.width = '100%';
-    // Board ACK may arrive while we were writing; give it a moment then wait.
     const ack = await waitAck(10000);
-    $('log').textContent = (ack && ack.includes('RECV_OK'))
-      ? '成功: ' + ack.trim() : '结束（无确认）: ' + (ack ? ack.trim() : '超时');
+    const msg = (ack && ack.includes('RECV_OK')) ? '成功 ' + ack.trim() : '无确认';
+    $('log').textContent = msg;
+    log('[' + msg + ']\n');
   } catch (e) {
     $('log').textContent = '失败: ' + e.message;
+    log('[传输失败: ' + e.message + ']\n');
   } finally {
     uploading = false; $('upload').disabled = false;
   }
-};
-
-$('ls').onclick = async () => {
-  if (!connected) return;
-  await writeNUS('import os; print("\\n".join(os.listdir()))\n');
 };
 </script>
 </body>
