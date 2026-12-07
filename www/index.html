@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
 <title>micro:bit V2 NUS Shell</title>
 <style>
   :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#c9d1d9;
@@ -11,9 +11,10 @@
   html,body { height:100%; margin:0; overflow:hidden; }
   body { background:var(--bg); color:var(--text);
          font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:14px;
-         display:flex; flex-direction:column; }
-  header { flex:none; padding:6px 10px; background:var(--panel); border-bottom:1px solid var(--border);
-           display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+         display:flex; flex-direction:column;
+         padding-top:env(safe-area-inset-top, 0px); }
+  header { flex:none; padding:10px 10px 6px; background:var(--panel); border-bottom:1px solid var(--border);
+           display:flex; align-items:center; gap:8px; }
   header h1 { font-size:13px; margin:0; color:var(--accent); white-space:nowrap; }
   .status { padding:3px 8px; border-radius:10px; font-size:11px; background:#21262d; white-space:nowrap; }
   .status.on { color:var(--ok); } .status.err { color:var(--err); }
@@ -40,16 +41,15 @@
   #progress-wrap { flex:1; min-width:60px; height:5px; background:var(--bg); border-radius:3px; overflow:hidden; }
   #bar { height:100%; background:var(--accent); width:0%; transition:width .15s; }
   #log { font-size:11px; color:var(--dim); min-width:120px; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #btnbar { flex:none; display:flex; gap:6px; padding:7px 10px calc(7px + env(safe-area-inset-bottom, 0px));
+            background:var(--panel); border-top:1px solid var(--border); }
+  #btnbar button { flex:1; min-width:0; padding:8px 4px; font-size:12px; }
 </style>
 </head>
 <body>
 <header>
   <h1>micro:bit NUS</h1>
   <span id="status" class="status">未连接</span>
-  <button id="connect" class="primary">连接</button>
-  <button id="disconnect" disabled>断开</button>
-  <button id="replOn" disabled>进 REPL</button>
-  <button id="replOff" disabled>退 REPL</button>
 </header>
 
 <div id="term">micro:bit V2 NUS Shell
@@ -70,6 +70,13 @@
   <button id="upload" class="primary" disabled>传输</button>
   <div id="progress-wrap"><div id="bar"></div></div>
   <span id="log"></span>
+</div>
+
+<div id="btnbar">
+  <button id="connect" class="primary">连接</button>
+  <button id="disconnect" disabled>断开</button>
+  <button id="replOn" disabled>进 REPL</button>
+  <button id="replOff" disabled>退 REPL</button>
 </div>
 
 <script src="capacitor.js" onerror=""></script>
