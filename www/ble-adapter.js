@@ -89,8 +89,20 @@
 
   function makeGatt(deviceId) {
     return {
-      connected: true,
-      async connect() { this.connected = true; return this; },
+      connected: false,
+      async connect() {
+        // Actually create the native GATT link. requestDevice() only picks
+        // the device; without connect() every read/write fails with
+        // "not connected to device".
+        await BleClient.connect(deviceId, (id) => {
+          if (id === deviceId) {
+            this.connected = false;
+            fireDisconnect();
+          }
+        });
+        this.connected = true;
+        return this;
+      },
       async disconnect() {
         await BleClient.disconnect(deviceId);
         this.connected = false;
