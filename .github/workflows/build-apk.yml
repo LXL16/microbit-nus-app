@@ -20,7 +20,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       # ubuntu-latest runners ship a complete Android SDK; no setup action
       # needed (setup-android@v3 tries to install the obsolete 'tools' pkg).
