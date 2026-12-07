@@ -13,7 +13,7 @@
          font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:14px;
          display:flex; flex-direction:column; }
   header { flex:none; padding:6px 10px; background:var(--panel); border-bottom:1px solid var(--border);
-           display:flex; align-items:center; gap:8px; }
+           display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   header h1 { font-size:13px; margin:0; color:var(--accent); white-space:nowrap; }
   .status { padding:3px 8px; border-radius:10px; font-size:11px; background:#21262d; white-space:nowrap; }
   .status.on { color:var(--ok); } .status.err { color:var(--err); }
@@ -48,6 +48,8 @@
   <span id="status" class="status">未连接</span>
   <button id="connect" class="primary">连接</button>
   <button id="disconnect" disabled>断开</button>
+  <button id="replOn" disabled>进 REPL</button>
+  <button id="replOff" disabled>退 REPL</button>
 </header>
 
 <div id="term">micro:bit V2 NUS Shell
@@ -91,10 +93,8 @@ setPrompt();
 (function checkCapability() {
   const st = $('status');
   if (window.NUSAdapter && window.NUSAdapter.native) {
-    if (window.NUSAdapter.error) {
-      st.textContent = 'BLE 插件未加载'; st.className = 'status err'; $('connect').disabled = true;
-    }
-    return;   // native: plugin handles BLE
+    if (window.NUSAdapter.error) { st.textContent = 'BLE 插件未加载'; st.className = 'status err'; $('connect').disabled = true; }
+    return;
   }
   if (!('bluetooth' in navigator)) {
     st.textContent = '蓝牙不可用'; st.className = 'status err'; $('connect').disabled = true;
@@ -138,6 +138,7 @@ async function doConnect() {
     $('status').textContent = '已连接 ' + (device.name || 'microbit');
     $('status').className = 'status on';
     $('connect').disabled = true; $('disconnect').disabled = false; $('upload').disabled = false;
+    $('replOn').disabled = false; $('replOff').disabled = true;
     setPrompt();
     log('\n[已连接] 输入 repl 进入 REPL，或 help 查看命令。\n');
   } catch (e) {
@@ -146,11 +147,14 @@ async function doConnect() {
   }
 }
 $('connect').onclick = doConnect;
+$('replOn').onclick = enterRepl;
+$('replOff').onclick = exitRepl;
 
 function onDisconnected() {
   connected = false; replMode = false;
   $('status').textContent = '未连接'; $('status').className = 'status';
   $('connect').disabled = false; $('disconnect').disabled = true; $('upload').disabled = true;
+  $('replOn').disabled = true; $('replOff').disabled = true;
   setPrompt(); log('\n[断开]\n');
 }
 $('disconnect').onclick = () => { if (device?.gatt?.connected) device.gatt.disconnect(); };
@@ -193,12 +197,16 @@ async function enterRepl() {
   if (!connected) { log('先连接蓝牙。\n'); return; }
   if (replMode) { log('已在 REPL。\n'); return; }
   await writeNUS('~REPL~');
-  replMode = true; setPrompt(); log('[进入 REPL]\n');
+  replMode = true; setPrompt();
+  $('replOn').disabled = true; $('replOff').disabled = false;
+  log('[进入 REPL]\n');
 }
 async function exitRepl() {
   if (!replMode) { log('不在 REPL。\n'); return; }
   await writeNUS('import nus; nus.repl_off()\n');
-  replMode = false; setPrompt(); log('[退出 REPL]\n');
+  replMode = false; setPrompt();
+  $('replOn').disabled = false; $('replOff').disabled = true;
+  log('[退出 REPL]\n');
 }
 async function listFiles() {
   if (!connected) { log('先连接蓝牙。\n'); return; }
