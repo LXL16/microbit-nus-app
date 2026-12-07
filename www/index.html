@@ -92,7 +92,9 @@ let device, rxChar, txChar, connected = false, replMode = false, uploading = fal
 let ackWaiter = null, ackBuffer = '';
 const $ = id => document.getElementById(id);
 const term = $('term');
-function log(s) { term.textContent += s; term.scrollTop = term.scrollHeight; }
+function log(s) { term.textContent += s;
+  if (term.textContent.length > 20000) term.textContent = term.textContent.slice(-15000);
+  term.scrollTop = term.scrollHeight; }
 function setPrompt() { $('prompt').textContent = !connected ? '> ' : (replMode ? '>>> ' : 'microbit> '); }
 setPrompt();
 
@@ -201,23 +203,29 @@ function printHelp() {
 }
 
 async function enterRepl() {
-  if (!connected) { log('先连接蓝牙。\n'); return; }
-  if (replMode) { log('已在 REPL。\n'); return; }
-  await writeNUS('~REPL~');
-  replMode = true; setPrompt();
-  $('replOn').disabled = true; $('replOff').disabled = false;
-  log('[进入 REPL]\n');
+  try {
+    if (!connected) { log('先连接蓝牙。\n'); return; }
+    if (replMode) { log('已在 REPL。\n'); return; }
+    await writeNUS('~REPL~');
+    replMode = true; setPrompt();
+    $('replOn').disabled = true; $('replOff').disabled = false;
+    log('[进入 REPL]\n');
+  } catch (e) { log('[进 REPL 失败: ' + e.message + ']\n'); }
 }
 async function exitRepl() {
-  if (!replMode) { log('不在 REPL。\n'); return; }
-  await writeNUS('import nus; nus.repl_off()\n');
-  replMode = false; setPrompt();
-  $('replOn').disabled = false; $('replOff').disabled = true;
-  log('[退出 REPL]\n');
+  try {
+    if (!replMode) { log('不在 REPL。\n'); return; }
+    await writeNUS('import nus; nus.repl_off()\n');
+    replMode = false; setPrompt();
+    $('replOn').disabled = false; $('replOff').disabled = true;
+    log('[退出 REPL]\n');
+  } catch (e) { log('[退 REPL 失败: ' + e.message + ']\n'); }
 }
 async function listFiles() {
-  if (!connected) { log('先连接蓝牙。\n'); return; }
-  await writeNUS('import os; print("\\n".join(os.listdir()))\n');
+  try {
+    if (!connected) { log('先连接蓝牙。\n'); return; }
+    await writeNUS('import os; print("\\n".join(os.listdir()))\n');
+  } catch (e) { log('[ls 失败: ' + e.message + ']\n'); }
 }
 
 const history = []; let histIdx = 0;
@@ -229,7 +237,11 @@ async function sendCmd() {
   history.push(line); histIdx = history.length;
 
   // REPL mode: every line is Python code
-  if (replMode) { await writeNUS(line + '\n'); return; }
+  if (replMode) {
+    try { await writeNUS(line + '\n'); }
+    catch (e) { log('[发送失败: ' + e.message + ']\n'); }
+    return;
+  }
 
   // shell commands
   const parts = line.trim().split(/\s+/);
