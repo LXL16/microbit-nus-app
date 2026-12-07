@@ -203,10 +203,13 @@ function printHelp() {
 }
 
 async function enterRepl() {
+  log('[enterRepl called]\n');   // TEMP: confirm JS reaches here
   try {
     if (!connected) { log('先连接蓝牙。\n'); return; }
     if (replMode) { log('已在 REPL。\n'); return; }
+    log('[sending ~REPL~]\n');   // TEMP
     await writeNUS('~REPL~');
+    log('[~REPL~ sent]\n');      // TEMP
     replMode = true; setPrompt();
     $('replOn').disabled = true; $('replOff').disabled = false;
     log('[进入 REPL]\n');
