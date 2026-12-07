@@ -319,7 +319,7 @@ function printHelp() {
   log('本地命令（单行且是命令时才生效）：\n' +
       '  help / connect / disconnect / repl / exit / ls / clear\n' +
       '编辑区：直接输入多行 Python，或点「打开 .py」载入手机文件编辑。\n' +
-      '「保存」：把编辑区代码下载到手机（沿用文件传输栏的文件名，不写板子、不需蓝牙）。\n' +
+      '「保存」：写入手机「下载」目录（沿用打开的文件名，不写板子、不需蓝牙）。\n' +
       '「运行」：整段代码发到板子，自动执行，输出回传本终端。\n' +
       '  · 结果必须显式 print（exec 不回显表达式值）\n' +
       '  · 代码上限 8KB；板子临时文件 /flash/_r.py（flash 文件系统，每次覆盖）\n' +
@@ -413,28 +413,47 @@ function saveFileName() {
   return name;
 }
 
-// Pure-browser download: no Capacitor Filesystem plugin, no native bridge.
-// A WebView host that installs a DownloadListener hands this to the system
-// downloader; if it does not, the extra hint below makes the failure visible.
+// Saving to the phone: prefer the native bridge installed by MainActivity
+// (window.NUSSave.save), which writes into the system Downloads collection.
+// Android WebViews ignore a[download] on blob: URLs, so the native fallback
+// uses a data: URL that the host's DownloadListener can decode; desktop
+// browsers keep the previously verified Blob path.
 function saveCodeFile() {
   const text = $('cmd').value;
   if (!text) { log('[保存失败：编辑区为空]\n'); return; }
   const name = saveFileName();
+  const bytes = enc.encode(text);
+  const native = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
+                    && window.Capacitor.isNativePlatform());
+  const toBase64 = () => {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  };
   try {
-    const blob = new Blob([text], { type: 'text/x-python;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
+    if (window.NUSSave && typeof window.NUSSave.save === 'function') {
+      const res = String(window.NUSSave.save(name, toBase64()));
+      log(res.indexOf('OK') === 0
+        ? '[已保存 ' + name + '（' + bytes.length + ' 字节）到手机下载目录]\n'
+        : '[保存失败: ' + res + ']\n');
+      return;
+    }
+    const useBlob = !native;
+    const url = useBlob
+      ? URL.createObjectURL(new Blob([text], { type: 'text/x-python;charset=utf-8' }))
+      : 'data:text/plain;charset=utf-8;base64,' + toBase64();
     const a = document.createElement('a');
     a.href = url;
     a.download = name;
     a.style.display = 'none';
     document.body.appendChild(a);
     a.click();
-    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1000);
-    log('[已保存 ' + name + '（' + enc.encode(text).length + ' 字节）到手机下载目录]\n');
-    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
-        && window.Capacitor.isNativePlatform()) {
-      log('  若手机没有下载通知：该 WebView 未处理页面下载，需再加原生 DownloadListener。\n');
-    }
+    setTimeout(() => {
+      document.body.removeChild(a);
+      if (useBlob) URL.revokeObjectURL(url);
+    }, 1000);
+    log('[已保存 ' + name + '（' + bytes.length + ' 字节）'
+      + (native ? '，由 WebView 下载监听器落盘]\n' : '到下载目录]\n'));
   } catch (e) {
     log('[保存失败: ' + e.message + ']\n');
   }
