@@ -4,12 +4,12 @@
 
 ## 当前 APK（2026-12-08）
 
-- **本地文件**：`../nus-app-apk/app-debug.apk`（4,117,291 字节，SHA-256 `03c6360c014d5e583a2421ad767201ab1e0f5e5ba26e66ee4fa3f4104562575d`），直接拷到手机安装
-- **源码**：本仓库 commit `66b12c1`（在「打开 .py」旁新增「保存」按钮 + 修复重复打开同一文件无效；固件未改）
+- **本地文件**：`../nus-app-apk/app-debug.apk`（4,122,149 字节，SHA-256 `0d39e4304b4d5cb1279ccecd9ada6347a0de1fbacfd3144bd2588fb417b33bca`），直接拷到手机安装
+- **源码**：本仓库 commit `02102a5`（「保存」改走原生桥接写入系统「下载」目录；固件未改）
 - **云端仓库**：https://github.com/LXL16/microbit-nus-app
-- **构建**：GitHub Actions run `47868753961`（`conclusion=success`，artifact `16081678845`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
+- **构建**：GitHub Actions run `47876866617`（`conclusion=success`，artifact `16085471739`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
 
-APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、新界面资源，以及 `android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnSave/btnRun/btnStop`、`saveCodeFile()`、`openfile.value` 的两处清空、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、等分布局 CSS 与 `/flash/_r.py` 说明；`ble-adapter.js` 与本地源码归一化换行后完全一致。
+APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）、`android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnSave/btnRun/btnStop`、`window.NUSSave.save`、`data:` URL 兜底、`openfile.value` 两处清空、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、等分布局 CSS 与 `/flash/_r.py` 说明；`classes.dex` 内含 `NUSSave` / `MainActivity` / `MediaStore` / `writeToDownloads` / `setDownloadListener`；`ble-adapter.js` 与本地源码归一化换行后完全一致。
 
 ## 为什么需要 App
 
@@ -24,10 +24,11 @@ APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、新�
 
 1. `npm install`
 2. `npx cap add android`
-3. 向生成的 `AndroidManifest.xml` 注入蓝牙权限与 `android:windowSoftInputMode="adjustResize"`
-4. `npx cap sync android`
-5. esbuild 把 `@capacitor-community/bluetooth-le` 打成 IIFE（`www/bluetoothle-bundle.js`），`npx cap copy android`
-6. `cd android && ./gradlew assembleDebug`
+3. 覆写生成的 `MainActivity.java`，注入原生保存桥接（`NUSSave` JS 接口 + `DownloadListener` + `MediaStore.Downloads`），并向 Manifest 注入 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）
+4. 向生成的 `AndroidManifest.xml` 注入蓝牙权限与 `android:windowSoftInputMode="adjustResize"`
+5. `npx cap sync android`
+6. esbuild 把 `@capacitor-community/bluetooth-le` 打成 IIFE（`www/bluetoothle-bundle.js`），`npx cap copy android`
+7. `cd android && ./gradlew assembleDebug`
 
 本机无需 Java / Android SDK / Gradle / Node，约 1-3 分钟完成。
 
@@ -44,7 +45,7 @@ APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、新�
 
 - 编辑区是 20 行 `textarea`，可直接输入/粘贴多行 Python；普通回车换行，`Ctrl+Enter` 运行，`Ctrl+↑/↓` 翻历史。
 - 「打开 .py」用与文件传输栏同类的 `<input type="file">` 从手机选文件载入编辑，并把文件名填进「板子文件名」。点击时先清 `openfile.value`，读完在 `change` 的 `finally` 里再清一次，因此**重复选同一个 .py 也能重新载入**（此前 `value` 不清时浏览器不再触发 `change`）。
-- 「保存」在「打开 .py」右边：把编辑区内容用 `<a download>` + Blob 下载到手机，默认文件名取最近打开的文件名，其次取「板子文件名」，都没有则用 `code.py`（自动补 `.py`）。纯前端实现，不引入 `@capacitor/filesystem`、不改 Android 层、不写板子、不需要蓝牙；空编辑区只提示而不生成文件。
+- 「保存」在「打开 .py」右边：默认文件名取最近打开的文件名，其次取「板子文件名」，都没有则用 `code.py`（自动补 `.py`）。**原生桥接**：优先调 `window.NUSSave.save(name, base64)`，由 `MainActivity` 写入系统「下载」目录（Android 10+ 走 `MediaStore.Downloads`，同名自动加 `(1)`，成功后 Toast 提示）；桥接对象不可用时退到 `data:` URL + `<a download>` 交给 `DownloadListener`；桌面浏览器仍走已验证的 Blob 下载。不写板子、不需蓝牙、不引入 `@capacitor/filesystem`、无新增 npm 依赖；空编辑区只提示。
 - 「运行」把整段代码发给板子：先必要时退出 REPL，发 `~RUN~`，逐行限速传输，收 `RECV_OK` 后由固件 `exec()` 执行并回传输出，**运行后停留在 REPL**。代码上限 8KB；结果必须显式 `print`（`exec` 不回显表达式值）。
 - 临时脚本固定为板子 flash 文件系统里的 `/flash/_r.py`，每次运行覆盖。板子由 `_boot.py` 挂载 64 KiB LFS2 到 `/flash` 并 `chdir` 进去。
 - 「停止」发送 Ctrl-C 中断正在运行的用户代码；REPL 空闲时只刷新提示符，不会打断 REPL、不会导致断连或掉广播。
@@ -67,10 +68,10 @@ App 不绑定设备：任意 micro:bit V2 / nRF52833 板子刷同一份固件即
 
 ## 技术说明
 
-- `www/index.html`：20 行代码编辑区 + 等分终端区（同款边框）+ 打开/保存/运行/停止按钮 + 纯前端 `<a download>` 保存 + 本地命令解析 + 生命周期自动退出 REPL
+- `www/index.html`：20 行代码编辑区 + 等分终端区（同款边框）+ 打开/保存/运行/停止按钮 + 原生桥接优先的保存（桌面 Blob / 原生 data: 兜底）+ 本地命令解析 + 生命周期自动退出 REPL
 - `www/ble-adapter.js`：适配层，把 Capacitor 原生 BLE 包装成 Web Bluetooth 风格接口（**不要随意改动**，含断线监听器去重与 `gatt.connect()` 真实建链的修复）
 - `native-entry.js`：esbuild 入口，把插件打成 IIFE 全局脚本
-- `.github/workflows/build-apk.yml`：注入蓝牙权限 + `windowSoftInputMode="adjustResize"`
+- `.github/workflows/build-apk.yml`：注入蓝牙权限、`windowSoftInputMode="adjustResize"`、`WRITE_EXTERNAL_STORAGE`，并生成 `MainActivity.java` 原生保存桥接（`NUSSave` + `DownloadListener` + `MediaStore.Downloads`）
 - UUID：NUS 服务 `6e400001`，RX `6e400002`，TX `6e400003`
 - 状态栏避让：`viewport-fit=cover` + `env(safe-area-inset-top)`；键盘避让：`visualViewport` + `adjustResize`
 - APP 是 debug 签名，适合自用；上架应用商店需改签名
@@ -82,4 +83,4 @@ App 不绑定设备：任意 micro:bit V2 / nRF52833 板子刷同一份固件即
 - **扫不到板子**：手机蓝牙和定位都要开；板子要在 shell 模式广播中；断开后固件会自动重启广播；确认周围只有一块板子上电。旧版在 REPL 空闲时点「停止」会因未捕获的 KeyboardInterrupt 卡死主循环、关掉广播；当前固件已修复（空闲时只刷新提示符）。
 - **连上但没数据**：确认 APP 有蓝牙权限（设置 → 应用 → 权限）
 - **进 REPL 后退出 App，板子键盘 / OLED 无反应**：当前固件已内置断线兜底，等几秒应自动恢复；若仍异常按板子复位键
-- **点「保存」后手机没有下载通知**：终端会打印「已保存 …到手机下载目录」，随后在原生平台追加一行提示。Android WebView 默认不处理 `a[download]` / Blob 下载，需宿主注册 `DownloadListener`；本版按「先复用前端」的路线未加原生桥接，若真机确认无下载，再评估注入 `DownloadListener` 或改用 Capacitor Filesystem。
+- **点「保存」后手机没有下载通知 / 下载目录找不到 .py**：当前 APK 已改为原生桥接（`NUSSave` + `MediaStore.Downloads`），保存成功会弹 Toast「已保存到 下载/xxx.py」，终端也打印文件名和字节数。若仍没有文件：先看终端是否报 `[保存失败: ERR: ...]`（原生写文件出错）；确认装的是本版 APK（4,122,149 字节）；同名文件会存为 `xxx (1).py`。旧版纯前端 APK 的 `a[download]` + Blob 在 WebView 里被静默忽略，属已修复问题。
