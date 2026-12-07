@@ -1,0 +1,79 @@
+name: Build micro:bit NUS APK
+
+on:
+  workflow_dispatch:      # manual trigger
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Inject Bluetooth permissions into Manifest
+        run: |
+          python3 -c "
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p,encoding='utf-8').read()
+          perms='''<uses-permission android:name=\"android.permission.BLUETOOTH_SCAN\" android:usesPermissionFlags=\"neverForLocation\" tools:targetApi=\"s\" />
+          <uses-permission android:name=\"android.permission.BLUETOOTH_CONNECT\" />
+          <uses-permission android:name=\"android.permission.BLUETOOTH_ADVERTISE\" />
+          <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" android:maxSdkVersion=\"30\" />
+          <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" android:maxSdkVersion=\"30\" />'''
+          if 'xmlns:tools=' not in s:
+              s=s.replace('xmlns:android=','xmlns:tools=\"http://schemas.android.com/tools\" xmlns:android=',1)
+          idx=s.find('>',s.find('<manifest'))+1
+          s=s[:idx]+perms+s[idx:]
+          open(p,'w',encoding='utf-8').write(s)
+          print('Bluetooth permissions injected')
+          "
+
+      - name: Copy web assets and sync plugins
+        run: npx cap sync android
+
+      - name: Bundle native BLE plugin into www
+        run: |
+          # esbuild bundles the Capacitor BLE plugin into a plain IIFE script
+          # that exposes window.BluetoothLePlugin (no bundler needed in WebView).
+          npx --yes esbuild@0.24.0 native-entry.js --bundle --format=iife \
+            --platform=browser --outfile=www/bluetoothle-bundle.js
+          # Ensure the Capacitor JS runtime is present as a separate script so
+          # window.Capacitor exists before the plugin bundle's registerPlugin.
+          if [ ! -f www/capacitor.js ]; then
+            cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js 2>/dev/null || true
+          fi
+          npx cap copy android
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: Build APK
+        run: cd android && ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: microbit-nus-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

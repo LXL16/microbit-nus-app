@@ -1,0 +1,18 @@
+{
+  "appId": "com.microbit.nusconsole",
+  "appName": "micro:bit NUS",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "扫描中...",
+        "cancel": "取消",
+        "availableDevices": "可用设备",
+        "noDeviceFound": "未找到设备"
+      }
+    }
+  }
+}
