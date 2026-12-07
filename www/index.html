@@ -43,7 +43,7 @@
      the bottom bars, but it can never cover the editor or its buttons. */
   #tools { flex:none; display:flex; gap:6px; padding:5px 10px;
            background:var(--panel); border-bottom:1px solid var(--border); }
-  #tools button { flex:1; min-width:0; padding:7px 4px; font-size:12px; }
+  #tools button { flex:1; min-width:0; padding:7px 4px; font-size:12px; white-space:nowrap; }
   /* Same flex basis/grow AND same padding/border as #term -> exact 50/50.
      min-height keeps the editor usable when the IME shrinks the visual
      viewport; the 20-row textarea itself scrolls. */
@@ -93,6 +93,7 @@
 
   <div id="tools">
     <button type="button" id="btnOpen">打开 .py</button>
+    <button type="button" id="btnSave">保存</button>
     <button type="button" id="btnRun" class="primary">运行</button>
     <button type="button" id="btnStop">停止</button>
   </div>
@@ -107,7 +108,7 @@
 
   <div id="term">micro:bit V2 NUS Shell
 输入 help 查看命令；点「运行」把代码发到板子执行（结果需显式 print）。
-「打开 .py」可载入手机文件编辑；底部固定区域用于传输 .py 文件。
+「打开 .py」可载入手机文件编辑；「保存」把当前代码存回手机；底部固定区域用于传输 .py 文件。
 
 </div>
 
@@ -171,6 +172,7 @@ function renderUI() {
   $('btnRun').disabled = !connected || running || uploading;
   $('btnStop').disabled = !connected || !replMode;
   $('btnOpen').disabled = false;
+  $('btnSave').disabled = false;
   $('upload').disabled = !connected || uploading || replMode;
   setPrompt();
 }
@@ -317,6 +319,7 @@ function printHelp() {
   log('本地命令（单行且是命令时才生效）：\n' +
       '  help / connect / disconnect / repl / exit / ls / clear\n' +
       '编辑区：直接输入多行 Python，或点「打开 .py」载入手机文件编辑。\n' +
+      '「保存」：把编辑区代码下载到手机（沿用文件传输栏的文件名，不写板子、不需蓝牙）。\n' +
       '「运行」：整段代码发到板子，自动执行，输出回传本终端。\n' +
       '  · 结果必须显式 print（exec 不回显表达式值）\n' +
       '  · 代码上限 8KB；板子临时文件 /flash/_r.py（flash 文件系统，每次覆盖）\n' +
@@ -388,21 +391,72 @@ async function runCode(text) {
   }
 }
 
+// Name of the last file loaded by 「打开 .py」. #remoteName (the file-transfer
+// bar's name input) is the fallback, so saving reuses the existing picker and
+// name field instead of adding another widget or a native plugin.
+let openedName = '';
+
 async function openCodeFile() {
   const f = $('openfile').files[0];
   if (!f) return;
   const text = await f.text();
   $('cmd').value = text;
+  openedName = f.name;
   $('remoteName').value = f.name.replace(/[^a-zA-Z0-9_.-]/g, '_');
   log('[已载入 ' + f.name + '，' + text.length + ' 字符；点「运行」执行]\n');
 }
+
+function saveFileName() {
+  let name = (openedName || ($('remoteName').value || '').trim() || 'code.py');
+  name = name.replace(/[^a-zA-Z0-9_.-]/g, '_') || 'code.py';
+  if (!name.endsWith('.py')) name += '.py';
+  return name;
+}
+
+// Pure-browser download: no Capacitor Filesystem plugin, no native bridge.
+// A WebView host that installs a DownloadListener hands this to the system
+// downloader; if it does not, the extra hint below makes the failure visible.
+function saveCodeFile() {
+  const text = $('cmd').value;
+  if (!text) { log('[保存失败：编辑区为空]\n'); return; }
+  const name = saveFileName();
+  try {
+    const blob = new Blob([text], { type: 'text/x-python;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1000);
+    log('[已保存 ' + name + '（' + enc.encode(text).length + ' 字节）到手机下载目录]\n');
+    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
+        && window.Capacitor.isNativePlatform()) {
+      log('  若手机没有下载通知：该 WebView 未处理页面下载，需再加原生 DownloadListener。\n');
+    }
+  } catch (e) {
+    log('[保存失败: ' + e.message + ']\n');
+  }
+}
+
 async function stopCode() {
   if (!connected) { log('未连接。\n'); return; }
   try { await writeNUS('\x03'); log('[已发送停止 Ctrl-C]\n'); }
   catch (e) { log('[停止失败: ' + e.message + ']\n'); }
 }
-$('btnOpen').onclick = () => $('openfile').click();
-$('openfile').addEventListener('change', () => { openCodeFile().catch(() => {}); });
+$('btnOpen').onclick = () => {
+  // Reset first: re-picking the SAME file does not fire 'change' while value
+  // still holds the previous selection, so the editor looked "unopenable".
+  $('openfile').value = '';
+  $('openfile').click();
+};
+$('openfile').addEventListener('change', async () => {
+  try { await openCodeFile(); }
+  catch (e) { log('[载入失败: ' + e.message + ']\n'); }
+  finally { $('openfile').value = ''; }
+});
+$('btnSave').onclick = saveCodeFile;
 $('btnRun').onclick = () => { sendCmd().catch(e => log('[错误: ' + e.message + ']\n')); };
 $('btnStop').onclick = () => { stopCode().catch(() => {}); };
 
