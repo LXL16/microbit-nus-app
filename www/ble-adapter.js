@@ -48,7 +48,13 @@
     new Uint8Array(buf).set(bytes);
     return new DataView(buf);
   }
-  function fireDisconnect() { listeners.disconnected.forEach(fn => fn()); }
+  function fireDisconnect() {
+    listeners.disconnected.slice().forEach(fn => { try { fn(); } catch (e) {} });
+    // A remote disconnect (phone side) also ends the notify subscription.
+    // Clear notify listeners so a reconnect doesn't stack duplicates.
+    listeners.notify.length = 0;
+    listeners.disconnected.length = 0;
+  }
   function fireNotify(bytes) {
     const fakeEvent = {
       target: {
@@ -104,10 +110,14 @@
         return this;
       },
       async disconnect() {
+        // Clear JS listeners BEFORE native disconnect: otherwise each reconnect
+        // adds another onNotify and every message is printed N times.
+        listeners.notify.length = 0;
+        listeners.disconnected.length = 0;
+        try { await BleClient.stopNotifications(deviceId, SERVICE, TX); } catch (e) {}
         await BleClient.disconnect(deviceId);
         this.connected = false;
         currentDeviceId = null;
-        fireDisconnect();
       },
       async getPrimaryService(uuid) {
         return {
