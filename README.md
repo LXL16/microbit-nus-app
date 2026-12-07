@@ -2,6 +2,14 @@
 
 把网页打包成**原生 BLE 的 Android APK**——不依赖浏览器 Web Bluetooth，可装到鸿蒙手机（能装 APK）直接用。
 
+## APK 已编译完成
+
+- **本地文件**：`../nus-app-apk/app-debug.apk`（4.1MB），直接拷到手机安装
+- **云端仓库**：https://github.com/LXL16/microbit-nus-app
+- **下载**：仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
+
+APK 已验证包含完整结构和蓝牙权限（BLUETOOTH_SCAN/CONNECT/ADVERTISE）。
+
 ## 为什么需要 App
 
 - `file://` 打开的 HTML：Chrome 禁止 Web Bluetooth（`navigator.bluetooth` 为 undefined）
