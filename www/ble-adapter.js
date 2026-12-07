@@ -48,16 +48,14 @@
     new Uint8Array(buf).set(bytes);
     return new DataView(buf);
   }
-  function fireDisconnect() {
-    listeners.disconnected.slice().forEach(fn => { try { fn(); } catch (e) {} });
-  }
+  function fireDisconnect() { listeners.disconnected.forEach(fn => fn()); }
   function fireNotify(bytes) {
-    // Copy ONLY the view's bytes (bytes.buffer may include a larger backing
-    // buffer with stale data; slicing from 0 leaked garbage into the terminal).
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    const fakeEvent = { target: { value: new DataView(copy.buffer) } };
-    listeners.notify.slice().forEach(fn => { try { fn(fakeEvent); } catch (e) {} });
+    const fakeEvent = {
+      target: {
+        value: new DataView(bytes.buffer.slice(0))   // mimic BluetoothRemoteGATTCharacteristic.value
+      }
+    };
+    listeners.notify.forEach(fn => fn(fakeEvent));
   }
 
   const adapter = {
@@ -152,18 +150,4 @@
   }
 
   global.NUSAdapter = adapter;
-
-  // Catch any uncaught JS error so the WebView doesn't silently die.
-  global.addEventListener('error', function (e) {
-    try {
-      var t = document.getElementById('term');
-      if (t) t.textContent += '\n[JS ERROR] ' + (e.message || e.error) + '\n';
-    } catch (_) {}
-  });
-  global.addEventListener('unhandledrejection', function (e) {
-    try {
-      var t = document.getElementById('term');
-      if (t) t.textContent += '\n[ASYNC ERROR] ' + (e.reason && e.reason.message || e.reason) + '\n';
-    } catch (_) {}
-  });
 })(window);
