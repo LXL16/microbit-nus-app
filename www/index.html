@@ -31,13 +31,23 @@
   button:disabled { opacity:.4; cursor:not-allowed; }
   button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
   button.active { background:var(--ok); color:#fff; border-color:var(--ok); }
-  #term { flex:1; min-height:0; overflow-y:auto; padding:8px 10px; white-space:pre-wrap;
+  #term { flex:1 1 0; min-height:0; overflow-y:auto; padding:8px 10px; white-space:pre-wrap;
           word-break:break-all; line-height:1.4; -webkit-overflow-scrolling:touch; }
-  #inputline { flex:none; display:flex; align-items:center; gap:6px; padding:5px 10px;
-               border-top:1px solid var(--border); background:var(--panel); }
-  #prompt { color:var(--ok); white-space:nowrap; font-size:12px; }
-  #cmd { flex:1; min-width:0; background:transparent; border:0; color:var(--text);
-         font-family:inherit; font-size:14px; outline:none; }
+  /* Editor + action buttons sit directly under the title. The IME may cover
+     the bottom bars, but it can never cover the editor or its buttons. */
+  #tools { flex:none; display:flex; gap:6px; padding:5px 10px;
+           background:var(--panel); border-bottom:1px solid var(--border); }
+  #tools button { flex:1; min-width:0; padding:7px 4px; font-size:12px; }
+  /* 20 rows at 13px/1.4 = ~364px, plus padding. flex-shrink keeps the page
+     inside the visual viewport when the IME opens; the textarea scrolls. */
+  #editor { flex:0 1 378px; min-height:88px; padding:0 10px 6px;
+            background:var(--panel); border-bottom:1px solid var(--border); }
+  #prompt { display:none; }
+  #cmd { display:block; width:100%; height:100%; box-sizing:border-box;
+         background:var(--bg); border:1px solid var(--border); border-radius:5px;
+         color:var(--text); font-family:inherit; font-size:13px; line-height:1.4;
+         padding:6px 8px; outline:none; resize:none; overflow-y:auto;
+         -webkit-overflow-scrolling:touch; tab-size:4; }
   #filebar { flex:none; padding:5px 10px; background:var(--panel); border-top:1px solid var(--border); }
   .frow { display:flex; align-items:center; gap:6px; min-width:0; }
   .frow + .frow { margin-top:4px; }
@@ -73,18 +83,25 @@
     <span id="mode">shell</span>
   </header>
 
+  <div id="tools">
+    <button type="button" id="btnOpen">打开 .py</button>
+    <button type="button" id="btnRun" class="primary">运行</button>
+    <button type="button" id="btnStop">停止</button>
+  </div>
+
+  <div id="editor">
+    <span id="prompt">&gt;</span>
+    <textarea id="cmd" rows="20" placeholder="输入 Python 代码，或输入 help 等命令"
+              autocomplete="off" autocapitalize="off" autocorrect="off"
+              spellcheck="false" enterkeyhint="enter"></textarea>
+    <input type="file" id="openfile" accept=".py,.txt" hidden>
+  </div>
+
   <div id="term">micro:bit V2 NUS Shell
-输入 help 查看命令；连接后输入 repl 进入 Python REPL。
-底部固定区域用于传输 .py 文件。
+输入 help 查看命令；点「运行」把代码发到板子执行（结果需显式 print）。
+「打开 .py」可载入手机文件编辑；底部固定区域用于传输 .py 文件。
 
 </div>
-
-  <form id="inputline" autocomplete="off">
-    <span id="prompt">&gt;</span>
-    <input id="cmd" type="text" placeholder="输入命令，help 查看"
-           autocomplete="off" autocapitalize="off" autocorrect="off"
-           spellcheck="false" enterkeyhint="send">
-  </form>
 
   <div id="filebar">
     <div class="frow">
@@ -113,7 +130,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 let device, rxChar, txChar, connected = false, replMode = false, uploading = false;
 let bleAvailable = true, statusOverride = null;
 let ackWaiter = null, ackBuffer = '';
-let replExitSent = false, pageLeaving = false, composing = false;
+let replExitSent = false, pageLeaving = false, composing = false, running = false;
 const $ = id => document.getElementById(id);
 const term = $('term');
 
@@ -140,7 +157,12 @@ function renderUI() {
   $('btnRepl').className = replMode ? 'active' : '';
   $('btnRepl').disabled = !connected;
   $('cmd').disabled = false;   // local commands work even before connecting
-  $('cmd').placeholder = replMode ? 'Python 代码，回车执行' : '输入命令，help 查看';
+  $('cmd').placeholder = replMode
+    ? 'Python 代码；点「运行」或 Ctrl+Enter 执行（结果需 print）'
+    : '输入 Python 代码，或输入 help / repl 等命令';
+  $('btnRun').disabled = !connected || running || uploading;
+  $('btnStop').disabled = !connected || !replMode;
+  $('btnOpen').disabled = false;
   $('upload').disabled = !connected || uploading || replMode;
   setPrompt();
 }
@@ -172,7 +194,7 @@ function onNotify(event) {
   log(s);
   ackBuffer += s;
   if (ackBuffer.length > 500) ackBuffer = ackBuffer.slice(-300);
-  if (ackWaiter && /(RECV_OK|ERR |TIMEOUT|READY)/.test(ackBuffer)) {
+  if (ackWaiter && /(RECV_OK|ERR |TIMEOUT|READY|REPL OFF)/.test(ackBuffer)) {
     const got = ackBuffer;
     clearTimeout(ackWaiter.timer);
     ackWaiter.resolve(got);
@@ -284,18 +306,16 @@ $('btnConn').onclick = () => connected ? doDisconnect() : doConnect();
 $('btnRepl').onclick = () => replMode ? exitRepl() : enterRepl();
 
 function printHelp() {
-  log('命令：\n' +
-      '  connect    - 连接蓝牙\n' +
-      '  disconnect - 断开（自动退出 REPL）\n' +
-      '  repl       - 进入 Python REPL\n' +
-      '  exit       - 退出 REPL 回 shell\n' +
-      '  ls         - 列出板子文件（需在 REPL）\n' +
-      '  clear      - 清屏\n' +
-      '  help       - 本帮助\n' +
-      'REPL 模式下直接输入 Python，回车或键盘"发送"即执行。\n' +
-      '退出程序、切到后台或断开时会自动退出 REPL。\n' +
-      '若板子仍异常（键盘/屏幕无响应），按板子复位键恢复。\n' +
-      '文件传输用下方固定区域（需先退出 REPL）。\n');
+  log('本地命令（单行且是命令时才生效）：\n' +
+      '  help / connect / disconnect / repl / exit / ls / clear\n' +
+      '编辑区：直接输入多行 Python，或点「打开 .py」载入手机文件编辑。\n' +
+      '「运行」：整段代码发到板子，自动执行，输出回传本终端。\n' +
+      '  · 结果必须显式 print（exec 不回显表达式值）\n' +
+      '  · 代码上限 8KB；板子临时文件固定 _r.py（每次覆盖）\n' +
+      '  · Ctrl+Enter = 运行；Ctrl+↑/↓ = 翻历史；普通回车 = 换行\n' +
+      '「停止」：发送 Ctrl-C 中断运行中的代码；无效请按板子复位键。\n' +
+      '运行后停留在 REPL；切后台 / 退出程序 / 断开会自动退出 REPL。\n' +
+      '底部「传输」把 .py 存进板子 flash（需先退出 REPL）。\n');
 }
 
 const LOCAL_CMDS = ['help', 'connect', 'disconnect', 'repl', 'exit', 'quit', 'ls', 'clear'];
@@ -311,40 +331,110 @@ async function runLocalCommand(c) {
   }
 }
 
+// exec(open(...).read()) loads the whole source into the nRF52833 heap.
+const MAX_CODE_BYTES = 8192;
+
+// "Run": one firmware command (~RUN~) receives the code, then the firmware
+// itself enters REPL and exec()s the file, streaming stdout back over NUS.
+// The firmware consumes ~RUN~ from the shell main loop, which is stopped
+// while in REPL; R10 keeps us in REPL after a run, so leave it first.
+async function runCode(text) {
+  if (running) { log('正在运行，请先点「停止」或等待完成。\n'); return; }
+  if (!connected) { log('未连接。先点「连接」。\n'); return; }
+  const nbytes = enc.encode(text).length;
+  if (nbytes > MAX_CODE_BYTES) {
+    log('代码 ' + nbytes + ' 字节，超过 ' + MAX_CODE_BYTES + ' 字节上限，请先精简。\n');
+    return;
+  }
+  running = true; renderUI();
+  try {
+    if (replMode) {
+      ackBuffer = '';
+      await writeNUS('import nus; nus.repl_off()\n');
+      await waitAck(3000);           // "REPL OFF - back to shell (OLED)"
+      replMode = false; renderUI();
+      log('[已退出 REPL，准备运行]\n');
+    }
+    ackBuffer = '';
+    await writeNUS('~RUN~');
+    const ready = await waitAck(6000);
+    if (!ready || ready.indexOf('READY') < 0) throw new Error('板子未就绪: ' + (ready || '超时'));
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+    for (let i = 0; i < lines.length; i++) {
+      await writeNUS(lines[i] + '\n');
+      await new Promise(r => setTimeout(r, LINE_DELAY_MS));
+    }
+    ackBuffer = '';
+    await writeNUS('~EOF~\n');
+    const done = await waitAck(12000);
+    if (!done || done.indexOf('RECV_OK') < 0) throw new Error('传输未确认: ' + (done || '超时'));
+    // The board has entered REPL and is executing the file; stay in REPL.
+    replMode = true; replExitSent = false;
+    renderUI();
+    log('[运行中：结果需显式 print，输出回传本终端]\n');
+  } catch (e) {
+    log('\n[运行失败: ' + e.message + ']\n');
+  } finally {
+    running = false; renderUI();
+  }
+}
+
+async function openCodeFile() {
+  const f = $('openfile').files[0];
+  if (!f) return;
+  const text = await f.text();
+  $('cmd').value = text;
+  $('remoteName').value = f.name.replace(/[^a-zA-Z0-9_.-]/g, '_');
+  log('[已载入 ' + f.name + '，' + text.length + ' 字符；点「运行」执行]\n');
+}
+async function stopCode() {
+  if (!connected) { log('未连接。\n'); return; }
+  try { await writeNUS('\x03'); log('[已发送停止 Ctrl-C]\n'); }
+  catch (e) { log('[停止失败: ' + e.message + ']\n'); }
+}
+$('btnOpen').onclick = () => $('openfile').click();
+$('openfile').addEventListener('change', () => { openCodeFile().catch(() => {}); });
+$('btnRun').onclick = () => { sendCmd().catch(e => log('[错误: ' + e.message + ']\n')); };
+$('btnStop').onclick = () => { stopCode().catch(() => {}); };
+
 const history = []; let histIdx = 0;
 async function sendCmd() {
-  const line = $('cmd').value;
-  if (!line) return;
-  $('cmd').value = '';
-  history.push(line); histIdx = history.length;
-  const c = line.trim().split(/\s+/)[0].toLowerCase();
-  const isLocal = LOCAL_CMDS.indexOf(c) >= 0;
-  // Local echo only for local commands and shell-mode input. In REPL mode
-  // the board echoes Python lines itself, so echoing here would duplicate.
-  if (isLocal && c !== 'clear') log($('prompt').textContent + line + '\n');
-  if (isLocal) { await runLocalCommand(c); return; }
-  if (replMode) { await writeNUS(line + '\n'); return; }
-  log($('prompt').textContent + line + '\n');
-  log(connected
-    ? '未知命令: ' + c + '（输入 help，或 repl 进入 Python REPL）\n'
-    : '未连接。输入 connect 连接蓝牙。\n');
+  const text = $('cmd').value;
+  if (!text.trim()) return;
+  const trimmed = text.trim();
+  // R8 (b): a single line that is a known local command runs locally;
+  // anything else (including multi-line code) is sent to the board.
+  const single = trimmed.indexOf('\n') < 0 && trimmed.indexOf('\r') < 0;
+  const c = trimmed.split(/\s+/)[0].toLowerCase();
+  const isLocal = single && LOCAL_CMDS.indexOf(c) >= 0;
+  if (isLocal) {
+    $('cmd').value = '';
+    history.push(trimmed); histIdx = history.length;
+    if (c !== 'clear') log($('prompt').textContent + trimmed + '\n');
+    await runLocalCommand(c);
+    return;
+  }
+  await runCode(text);
 }
-// Keyboard "send/enter" submits the form; keydown covers Enter on hardware
-// and most soft keyboards. Both paths clear the input, so a double fire is safe.
-$('inputline').addEventListener('submit', e => { e.preventDefault(); sendCmd(); });
 $('cmd').addEventListener('compositionstart', () => { composing = true; });
 $('cmd').addEventListener('compositionend', () => { composing = false; });
 $('cmd').addEventListener('keydown', e => {
   if (composing || e.isComposing || e.keyCode === 229) return;   // IME candidate
-  if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); sendCmd(); }
-  else if (e.key === 'ArrowUp') { e.preventDefault(); if (histIdx > 0) $('cmd').value = history[--histIdx]; }
-  else if (e.key === 'ArrowDown') { e.preventDefault(); if (histIdx < history.length) $('cmd').value = history[++histIdx] || ''; }
+  // Enter inserts a newline in a textarea; Ctrl/Meta+Enter runs the code.
+  if ((e.key === 'Enter' || e.keyCode === 13) && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault(); sendCmd().catch(() => {});
+  } else if (e.key === 'ArrowUp' && e.ctrlKey) {
+    e.preventDefault(); if (histIdx > 0) $('cmd').value = history[--histIdx];
+  } else if (e.key === 'ArrowDown' && e.ctrlKey) {
+    e.preventDefault(); if (histIdx < history.length) $('cmd').value = history[++histIdx] || '';
+  }
 });
 
 function waitAck(ms) {
   // Do NOT clear ackBuffer here: messages may arrive between the write and
   // this call. Callers clear it before sending the command that triggers ACK.
-  if (ackBuffer && /(RECV_OK|ERR |TIMEOUT|READY)/.test(ackBuffer)) {
+  if (ackBuffer && /(RECV_OK|ERR |TIMEOUT|READY|REPL OFF)/.test(ackBuffer)) {
     const got = ackBuffer; ackBuffer = '';
     return Promise.resolve(got);
   }
@@ -359,8 +449,15 @@ $('upload').onclick = async () => {
   if (replMode) { $('log').textContent = '请先退出 REPL'; return; }
   const file = $('file').files[0];
   if (!file) { $('log').textContent = '请先选择 .py 文件'; return; }
+  let name = ($('remoteName').value || file.name).replace(/[^a-zA-Z0-9_.-]/g, '_') || 'upload.py';
+  if (!name.endsWith('.py')) name += '.py';
+  // Firmware only recognises control words inside one <=24-byte GATT write,
+  // and writeNUS chunks at 20 bytes, so the whole ~RECV:name~ must fit.
+  if (enc.encode('~RECV:' + name + '~').length > 20) {
+    $('log').textContent = '文件名太长：~RECV:名字~ 需 ≤20 字节';
+    return;
+  }
   uploading = true; renderUI(); $('bar').style.width = '0%';
-  const name = ($('remoteName').value || file.name).replace(/[^a-zA-Z0-9_.-]/g, '_') || 'upload.py';
   try {
     $('log').textContent = '启动接收 ' + name + ' ...';
     ackBuffer = '';   // clear before triggering ACK
