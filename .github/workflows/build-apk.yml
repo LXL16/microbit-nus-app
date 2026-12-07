@@ -49,6 +49,25 @@ jobs:
           print('Bluetooth permissions injected')
           "
 
+      - name: Configure soft-keyboard behaviour
+        # The WebView must resize when the IME opens, otherwise 100vh still
+        # includes the area hidden behind the keyboard. The page also uses
+        # visualViewport as a fallback for WebViews that do not resize.
+        run: |
+          python3 -c "
+          import re
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p,encoding='utf-8').read()
+          attr='android:windowSoftInputMode=\"adjustResize\"'
+          if 'android:windowSoftInputMode' in s:
+              s=re.sub(r'android:windowSoftInputMode=\"[^\"]*\"', attr, s, count=1)
+          else:
+              s=re.sub(r'(<activity\b)', r'\1 ' + attr, s, count=1)
+          open(p,'w',encoding='utf-8').write(s)
+          print('windowSoftInputMode set:', attr in s)
+          print('activity tag:', [l.strip() for l in s.splitlines() if '<activity' in l])
+          "
+
       - name: Copy web assets and sync plugins
         run: npx cap sync android
 
