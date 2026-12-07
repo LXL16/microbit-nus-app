@@ -4,12 +4,12 @@
 
 ## 当前 APK（2026-12-07）
 
-- **本地文件**：`../nus-app-apk/app-debug.apk`（4,114,462 字节），直接拷到手机安装
-- **源码**：本仓库 commit `1b745ac`（全屏 shell 界面）
+- **本地文件**：`../nus-app-apk/app-debug.apk`（4,116,340 字节，SHA-256 `f2f636c08fa0e7e17ab8e980a39a6bb1c0e38ec10579078e9bda192defb790a3`），直接拷到手机安装
+- **源码**：本仓库 commit `b24ab7d`（编辑区/终端等分 + 同款边框 + 20 行代码编辑器）
 - **云端仓库**：https://github.com/LXL16/microbit-nus-app
-- **构建**：GitHub Actions run `47823703090`（BUILD SUCCESSFUL）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
+- **构建**：GitHub Actions run `47858048108`（BUILD SUCCESSFUL）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
 
-APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、新界面资源，以及 `android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。
+APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、新界面资源，以及 `android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnRun/btnStop`、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、`openfile`、等分布局 CSS 与 `/flash/_r.py` 说明；`ble-adapter.js` 与本地源码归一化换行后完全一致。
 
 ## 为什么需要 App
 
@@ -33,23 +33,28 @@ APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、新�
 
 **推送注意**：本机全局 git 配置了 `gh-proxy.com` 的 `insteadOf` 重写，推送时要用直连 GitHub URL；token 需 `repo` + `workflow` 权限，用完不要留在 `.git/config` 里。
 
-## 使用（全屏 shell 界面）
+## 使用（代码编辑 + 终端 shell 界面）
 
 1. 打开 App，点底部「**连接**」→ 在扫描列表里选 `microbit`（按 NUS 服务 UUID 过滤，**不绑定某块板子**）
 2. 首次会弹出蓝牙 / 位置权限申请，**全部允许**（Android 12+ 需要 BLUETOOTH_CONNECT / 附近设备权限）
 3. 板子需先复位进 shell（不按 A 键），且刷的是配套固件
-4. 界面自下而上：按钮栏 → 文件传输栏 → 输入行 → 终端，一屏内完成所有操作，页面不滚动
+4. 界面自上而下：标题栏 → 「打开 .py / 运行 / 停止」→ **代码编辑区** → **终端输出区** → 文件传输栏 → 「连接 / 进入 REPL」按钮栏。编辑区与终端区**各占两者合计高度的一半**，都带同样的 1px 圆角边框；容器 `overflow:hidden`，整页不滚动。
+
+**代码编辑与运行**
+
+- 编辑区是 20 行 `textarea`，可直接输入/粘贴多行 Python；普通回车换行，`Ctrl+Enter` 运行，`Ctrl+↑/↓` 翻历史。
+- 「打开 .py」用与文件传输栏同类的 `<input type="file">` 从手机选文件载入编辑。
+- 「运行」把整段代码发给板子：先必要时退出 REPL，发 `~RUN~`，逐行限速传输，收 `RECV_OK` 后由固件 `exec()` 执行并回传输出，**运行后停留在 REPL**。代码上限 8KB；结果必须显式 `print`（`exec` 不回显表达式值）。
+- 临时脚本固定为板子 flash 文件系统里的 `/flash/_r.py`，每次运行覆盖。板子由 `_boot.py` 挂载 64 KiB LFS2 到 `/flash` 并 `chdir` 进去。
+- 「停止」发送 Ctrl-C 中断正在运行的用户代码；REPL 空闲时只刷新提示符，不会打断 REPL、不会导致断连或掉广播。
+- 单行且命中本地命令（`help` / `connect` / `disconnect` / `repl` / `exit` / `quit` / `ls` / `clear`）时才走本地解析，其余一律当作代码运行。
 
 **两个状态按钮**
 
 - 「连接」/「断开」：一个按钮按连接状态切换
 - 「进入 REPL」/「退出 REPL」：一个按钮按 REPL 状态切换，REPL 中高亮
 
-**输入**：按回车或软键盘「发送 / 确认」即执行，没有单独的发送按钮；↑↓ 翻历史；中文输入法选字期间不会误发。
-
-**本地命令**：`help`、`connect`、`disconnect`、`repl`、`exit`（也可 `quit`）、`ls`、`clear`。REPL 模式下其余输入直接作为 Python 发送。`ls` 需在 REPL 中执行（板子 shell 模式只识别 `REPL` / `RECV:` 控制字）。输入 `help` 看完整说明。
-
-**文件传输**：选 `.py` 文件 → 可填板子文件名 → 点「传输」，进度条与状态显示在文件栏，成功后终端显示 `RECV_OK`。需先退出 REPL。
+**文件传输**：选 `.py` 文件 → 可填板子文件名 → 点「传输」，进度条与状态显示在文件栏，成功后终端显示 `RECV_OK`。需先退出 REPL；`~RECV:名字~` 控制字需 ≤20 字节。
 
 **自动退出 REPL**：点「断开」、输入 `disconnect`、切到后台或退出程序时，App 会先让板子退出 REPL；App 被强杀或掉线时由配套固件的断线兜底自动恢复。板子异常时按复位键，或重连后先点「进入 REPL」再点「退出 REPL」。
 
@@ -61,7 +66,7 @@ App 不绑定设备：任意 micro:bit V2 / nRF52833 板子刷同一份固件即
 
 ## 技术说明
 
-- `www/index.html`：全屏 shell 界面 + 本地命令解析 + 生命周期自动退出 REPL
+- `www/index.html`：20 行代码编辑区 + 等分终端区（同款边框）+ 打开/运行/停止按钮 + 本地命令解析 + 生命周期自动退出 REPL
 - `www/ble-adapter.js`：适配层，把 Capacitor 原生 BLE 包装成 Web Bluetooth 风格接口（**不要随意改动**，含断线监听器去重与 `gatt.connect()` 真实建链的修复）
 - `native-entry.js`：esbuild 入口，把插件打成 IIFE 全局脚本
 - `.github/workflows/build-apk.yml`：注入蓝牙权限 + `windowSoftInputMode="adjustResize"`
@@ -73,6 +78,6 @@ App 不绑定设备：任意 micro:bit V2 / nRF52833 板子刷同一份固件即
 
 - **编译失败**：看 Actions 日志。常见问题：`npm install` 网络超时（重试）；不要启用 `setup-android@v3`（会装废弃 tools 包）；Capacitor 7 需 Java 21
 - **装不上 APK**：鸿蒙需允许"未知来源应用安装"；确认 APK 是 `app-debug.apk`
-- **扫不到板子**：手机蓝牙和定位都要开；板子要在 shell 模式广播中；断开后固件会自动重启广播；确认周围只有一块板子上电
+- **扫不到板子**：手机蓝牙和定位都要开；板子要在 shell 模式广播中；断开后固件会自动重启广播；确认周围只有一块板子上电。旧版在 REPL 空闲时点「停止」会因未捕获的 KeyboardInterrupt 卡死主循环、关掉广播；当前固件已修复（空闲时只刷新提示符）。
 - **连上但没数据**：确认 APP 有蓝牙权限（设置 → 应用 → 权限）
 - **进 REPL 后退出 App，板子键盘 / OLED 无反应**：当前固件已内置断线兜底，等几秒应自动恢复；若仍异常按板子复位键
