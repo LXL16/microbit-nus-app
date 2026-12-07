@@ -110,14 +110,19 @@
         return this;
       },
       async disconnect() {
-        // Clear JS listeners BEFORE native disconnect: otherwise each reconnect
-        // adds another onNotify and every message is printed N times.
+        // Keep 'disconnected' listeners intact: the page's onDisconnected()
+        // must still run to reset buttons/status, otherwise the button looks
+        // dead even though the native link was actually dropped.
+        // Only notify listeners are cleared here to avoid stacking duplicates.
         listeners.notify.length = 0;
-        listeners.disconnected.length = 0;
         try { await BleClient.stopNotifications(deviceId, SERVICE, TX); } catch (e) {}
-        await BleClient.disconnect(deviceId);
+        try { await BleClient.disconnect(deviceId); } catch (e) {}
         this.connected = false;
         currentDeviceId = null;
+        // Some native plugins don't invoke the disconnect callback for a local
+        // disconnect; fire it explicitly so the UI always updates. A late
+        // native callback is harmless (fireDisconnect clears the arrays).
+        fireDisconnect();
       },
       async getPrimaryService(uuid) {
         return {

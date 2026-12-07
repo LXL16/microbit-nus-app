@@ -203,7 +203,14 @@ $('connect').onclick = async () => {
   }
 };
 
-$('disconnect').onclick = () => { if (device?.gatt?.connected) device.gatt.disconnect(); };
+$('disconnect').onclick = async () => {
+  try {
+    if (device?.gatt?.connected) await device.gatt.disconnect();
+    else onDisconnected();   // link already gone: still reset the UI
+  } catch (e) {
+    log('\n[断开失败: ' + e.message + ']\n');
+  }
+};
 function onDisconnected() {
   connected = false; replMode = false;
   $('status').textContent = '未连接'; $('status').className = 'status';
@@ -237,11 +244,13 @@ $('replOn').onclick = async () => {
 };
 $('replOff').onclick = async () => {
   if (!connected) return;
+  // Log BEFORE sending: the REPL echoes the command while it is still being
+  // written, so logging afterwards injects this label into the echo.
+  log('\n[退出 REPL]\n');
   // In REPL, this line is executed by the REPL itself.
   await writeNUS('import nus; nus.repl_off()\n');
   replMode = false;
   $('replOn').disabled = false; $('replOff').disabled = true;
-  log('\n[退出 REPL]\n');
 };
 
 const history = []; let histIdx = 0;
