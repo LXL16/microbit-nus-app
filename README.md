@@ -4,12 +4,12 @@
 
 ## 当前 APK（2026-12-08）
 
-- **本地文件**：`../nus-app-apk/app-debug.apk`（4,122,149 字节，SHA-256 `0d39e4304b4d5cb1279ccecd9ada6347a0de1fbacfd3144bd2588fb417b33bca`），直接拷到手机安装
-- **源码**：本仓库 commit `02102a5`（「保存」改走原生桥接写入系统「下载」目录；固件未改）
+- **本地文件**：`../nus-app-apk/app-debug.apk`（4,122,252 字节，SHA-256 `da7b340ab94b58dc86f0d90f84e057a4a7ae0fa177038754867bffc2b559bd9b`），直接拷到手机安装
+- **源码**：本仓库 commit `3f73061`（修复 JS 桥接路径不弹 Toast；固件未改）
 - **云端仓库**：https://github.com/LXL16/microbit-nus-app
-- **构建**：GitHub Actions run `47876866617`（`conclusion=success`，artifact `16085471739`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
+- **构建**：GitHub Actions run `47949834856`（`conclusion=success`，artifact `16119145266`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
 
-APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）、`android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnSave/btnRun/btnStop`、`window.NUSSave.save`、`data:` URL 兜底、`openfile.value` 两处清空、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、等分布局 CSS 与 `/flash/_r.py` 说明；`classes.dex` 内含 `NUSSave` / `MainActivity` / `MediaStore` / `writeToDownloads` / `setDownloadListener`；`ble-adapter.js` 与本地源码归一化换行后完全一致。
+APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）、`android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnSave/btnRun/btnStop`、`window.NUSSave.save`、`data:` URL 兜底、`openfile.value` 两处清空、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、等分布局 CSS 与 `/flash/_r.py` 说明；`classes.dex` 内含 `NUSSave` / `MainActivity` / `MediaStore` / `writeToDownloads` / `setDownloadListener` / `reportSave` 与新 Toast 文案「已保存 … 到下载目录」（旧文案已移除）；`ble-adapter.js` 与本地源码归一化换行后完全一致。
 
 ## 为什么需要 App
 
@@ -83,4 +83,4 @@ App 不绑定设备：任意 micro:bit V2 / nRF52833 板子刷同一份固件即
 - **扫不到板子**：手机蓝牙和定位都要开；板子要在 shell 模式广播中；断开后固件会自动重启广播；确认周围只有一块板子上电。旧版在 REPL 空闲时点「停止」会因未捕获的 KeyboardInterrupt 卡死主循环、关掉广播；当前固件已修复（空闲时只刷新提示符）。
 - **连上但没数据**：确认 APP 有蓝牙权限（设置 → 应用 → 权限）
 - **进 REPL 后退出 App，板子键盘 / OLED 无反应**：当前固件已内置断线兜底，等几秒应自动恢复；若仍异常按板子复位键
-- **点「保存」后手机没有下载通知 / 下载目录找不到 .py**：当前 APK 已改为原生桥接（`NUSSave` + `MediaStore.Downloads`），保存成功会弹 Toast「已保存到 下载/xxx.py」，终端也打印文件名和字节数。若仍没有文件：先看终端是否报 `[保存失败: ERR: ...]`（原生写文件出错）；确认装的是本版 APK（4,122,149 字节）；同名文件会存为 `xxx (1).py`。旧版纯前端 APK 的 `a[download]` + Blob 在 WebView 里被静默忽略，属已修复问题。
+- **点「保存」后没有 Toast / 下载目录找不到 .py**：`02102a5` 版 JS 桥接路径漏调 Toast（文件其实已保存），本版已修，成功时弹「已保存 xxx.py 到下载目录」、失败弹「保存失败: ERR: ...」，终端也打印文件名和字节数。若仍没有文件：先看终端是否报 `[保存失败: ERR: ...]`；确认装的是本版 APK（4,122,252 字节）；同名文件会存为 `xxx (1).py`。更早的纯前端 APK 的 `a[download]` + Blob 在 WebView 里被静默忽略，属已修复问题。
