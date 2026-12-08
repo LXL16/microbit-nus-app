@@ -4,12 +4,12 @@
 
 ## 当前 APK（2026-12-08）
 
-- **本地文件**：`../nus-app-apk/app-debug.apk`（4,122,252 字节，SHA-256 `da7b340ab94b58dc86f0d90f84e057a4a7ae0fa177038754867bffc2b559bd9b`），直接拷到手机安装
-- **源码**：本仓库 commit `3f73061`（修复 JS 桥接路径不弹 Toast；固件未改）
+- **本地文件**：`../nus-app-apk/app-debug.apk`（4,123,162 字节，SHA-256 `e389dd59948a173e889364e52962bf6ff5accc1e31f04335b80f3cac6b438e9d`），直接拷到手机安装
+- **源码**：本仓库 commit `de10e91`（终端拆出 3 行消息栏，代码结果留在 shell；固件未改）
 - **云端仓库**：https://github.com/LXL16/microbit-nus-app
-- **构建**：GitHub Actions run `47949834856`（`conclusion=success`，artifact `16119145266`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
+- **构建**：GitHub Actions run `47953060046`（`conclusion=success`，artifact `16118593529`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
 
-APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）、`android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnSave/btnRun/btnStop`、`window.NUSSave.save`、`data:` URL 兜底、`openfile.value` 两处清空、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、等分布局 CSS 与 `/flash/_r.py` 说明；`classes.dex` 内含 `NUSSave` / `MainActivity` / `MediaStore` / `writeToDownloads` / `setDownloadListener` / `reportSave` 与新 Toast 文案「已保存 … 到下载目录」（旧文案已移除）；`ble-adapter.js` 与本地源码归一化换行后完全一致。
+APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）、`android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnSave/btnRun/btnStop`、`#termout`/`#msg` 双通道、`routeBoard()` 按行分流与裸提示符保留、`ackBuffer += s` 原样累积、`window.NUSSave.save`、`data:` URL 兜底、`openfile.value` 两处清空、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、等分布局 CSS 与 `/flash/_r.py` 说明；`classes.dex` 内含 `NUSSave` / `MainActivity` / `MediaStore` / `writeToDownloads` / `setDownloadListener` / `reportSave` 与 Toast 文案；`ble-adapter.js` 与本地源码归一化换行后完全一致。
 
 ## 为什么需要 App
 
@@ -39,7 +39,7 @@ APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRI
 1. 打开 App，点底部「**连接**」→ 在扫描列表里选 `microbit`（按 NUS 服务 UUID 过滤，**不绑定某块板子**）
 2. 首次会弹出蓝牙 / 位置权限申请，**全部允许**（Android 12+ 需要 BLUETOOTH_CONNECT / 附近设备权限）
 3. 板子需先复位进 shell（不按 A 键），且刷的是配套固件
-4. 界面自上而下：标题栏 → 「打开 .py / 保存 / 运行 / 停止」→ **代码编辑区** → **终端输出区** → 文件传输栏 → 「连接 / 进入 REPL」按钮栏。四个工具条按钮平分一行（`white-space:nowrap`，窄屏不换行），编辑区与终端区**各占两者合计高度的一半**，都带同样的 1px 圆角边框；容器 `overflow:hidden`，整页不滚动。
+4. 界面自上而下：标题栏 → 「打开 .py / 保存 / 运行 / 停止」→ **代码编辑区** → **终端面板**（上半 `#termout` 显示代码执行结果，下半 `#msg` 是 3 行消息栏，专门显示连接/协议/文件等状态）→ 文件传输栏 → 「连接 / 进入 REPL」按钮栏。四个工具条按钮平分一行（`white-space:nowrap`，窄屏不换行），编辑区与终端面板**各占两者合计高度的一半**，都带同样的 1px 圆角边框；消息栏高度从原终端区域里扣，容器 `overflow:hidden`，整页不滚动。
 
 **代码编辑与运行**
 
@@ -68,7 +68,7 @@ App 不绑定设备：任意 micro:bit V2 / nRF52833 板子刷同一份固件即
 
 ## 技术说明
 
-- `www/index.html`：20 行代码编辑区 + 等分终端区（同款边框）+ 打开/保存/运行/停止按钮 + 原生桥接优先的保存（桌面 Blob / 原生 data: 兜底）+ 本地命令解析 + 生命周期自动退出 REPL
+- `www/index.html`：20 行代码编辑区 + 等分终端面板（同款边框，内含 `#termout` 代码输出与 3 行 `#msg` 消息栏）+ 打开/保存/运行/停止按钮 + `routeBoard()` 按行分流协议/提示符 + 原生桥接优先的保存（桌面 Blob / 原生 data: 兜底）+ 本地命令解析 + 生命周期自动退出 REPL
 - `www/ble-adapter.js`：适配层，把 Capacitor 原生 BLE 包装成 Web Bluetooth 风格接口（**不要随意改动**，含断线监听器去重与 `gatt.connect()` 真实建链的修复）
 - `native-entry.js`：esbuild 入口，把插件打成 IIFE 全局脚本
 - `.github/workflows/build-apk.yml`：注入蓝牙权限、`windowSoftInputMode="adjustResize"`、`WRITE_EXTERNAL_STORAGE`，并生成 `MainActivity.java` 原生保存桥接（`NUSSave` + `DownloadListener` + `MediaStore.Downloads`）
