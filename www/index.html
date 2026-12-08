@@ -1863,28 +1863,15 @@ async function stopCode() {
   try {
     await writeNUS('\x03');
     log('[已发送停止 Ctrl-C]\n');
-    // Let the board raise KeyboardInterrupt, print the traceback and flush it
-    // before another command; GATT writes are serialized and a write that
-    // lands while the board is still winding down fails with status 201.
+    // Let the board unwind the interrupted loop before another run. Do NOT
+    // send repl_off() here: while the board is still busy those extra GATT
+    // writes fail and make Stop itself look broken. The next run already
+    // verifies the REPL OFF ack before writing ~RUN~.
     await new Promise(r => setTimeout(r, 600));
-    if (!connected) { log('[链路已断开，请重新扫描连接]\n'); return; }
-    if (replMode) {
-      // Pull the board back to the shell main loop. That loop polls the
-      // advertising-restart flag, so a later disconnect still leaves the
-      // board discoverable instead of requiring a hardware reset.
-      ackBuffer = '';
-      beginControlEcho();
-      await writeNUS('import nus; nus.repl_off()\n');
-      const left = await waitAck(2500);
-      if (left && left.indexOf('REPL OFF') >= 0) {
-        replMode = false; replExitSent = false;
-        log('[已回到 shell，可直接再运行]\n');
-      } else {
-        log('[板子未确认回到 shell，请点「断开」再重新连接]\n');
-      }
-    }
+    if (!connected) log('[链路已断开，请重新扫描连接]\n');
   } catch (e) {
     log('[停止失败: ' + e.message + ']\n');
+    log('  若程序仍未停下，请按板子复位键后重新连接。\n');
   } finally {
     endControlEcho();
     stopping = false; renderUI();
