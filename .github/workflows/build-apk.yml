@@ -75,7 +75,7 @@ jobs:
                                           : Uri.decode(payload).getBytes(StandardCharsets.UTF_8);
                                   String name = fileNameFrom(contentDisposition);
                                   String res = writeToDownloads(name, data);
-                                  toast(res.startsWith("OK") ? "已保存到 下载/" + safeName(name) : "保存失败: " + res);
+                                  reportSave(res, name);
                                   return;
                               }
                           }
@@ -92,7 +92,9 @@ jobs:
                       try {
                           if (name == null) name = "code.py";
                           if (base64 == null || base64.length() > 2 * 1024 * 1024) return "ERR: 内容过大";
-                          return writeToDownloads(name, Base64.decode(base64, Base64.DEFAULT));
+                          String res = writeToDownloads(name, Base64.decode(base64, Base64.DEFAULT));
+                          reportSave(res, name);
+                          return res;
                       } catch (Exception e) {
                           return "ERR: " + e.getMessage();
                       }
@@ -177,6 +179,13 @@ jobs:
                       }
                   }
                   return "code.py";
+              }
+
+              private void reportSave(String res, String rawName) {
+                  String msg = res.startsWith("OK")
+                          ? "已保存 " + safeName(rawName) + " 到下载目录"
+                          : "保存失败: " + res;
+                  toast(msg);
               }
 
               private void toast(String msg) {
