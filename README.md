@@ -4,12 +4,12 @@
 
 ## 当前 APK（2026-12-08）
 
-- **本地文件**：`../nus-app-apk/app-debug.apk`（4,123,162 字节，SHA-256 `e389dd59948a173e889364e52962bf6ff5accc1e31f04335b80f3cac6b438e9d`），直接拷到手机安装
-- **源码**：本仓库 commit `de10e91`（终端拆出 3 行消息栏，代码结果留在 shell；固件未改）
+- **本地文件**：`../nus-app-apk/app-debug.apk`（4,152,330 字节，SHA-256 `7cd706ba20cbacc910f210148615fe069e4aace821590d1038d7ec4701a33f30`），直接拷到手机安装
+- **源码**：本仓库 commit `2666e71`（工具条第 5 个「说明」按钮打开内嵌整份《使用说明》；`NUS REPL ON` 归位消息栏；固件未改）
 - **云端仓库**：https://github.com/LXL16/microbit-nus-app
-- **构建**：GitHub Actions run `47953060046`（`conclusion=success`，artifact `16118593529`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
+- **构建**：GitHub Actions run `47956837077`（`conclusion=success`，artifact `16122355326`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
 
-APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）、`android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnSave/btnRun/btnStop`、`#termout`/`#msg` 双通道、`routeBoard()` 按行分流与裸提示符保留、`ackBuffer += s` 原样累积、`window.NUSSave.save`、`data:` URL 兜底、`openfile.value` 两处清空、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、等分布局 CSS 与 `/flash/_r.py` 说明；`classes.dex` 内含 `NUSSave` / `MainActivity` / `MediaStore` / `writeToDownloads` / `setDownloadListener` / `reportSave` 与 Toast 文案；`ble-adapter.js` 与本地源码归一化换行后完全一致。
+APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）、`android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnSave/btnRun/btnStop/btnDoc`、`#termout`/`#msg` 双通道、`routeBoard()` 按行分流（含 `NUS REPL `）、裸提示符保留、`ackBuffer += s` 原样累积、`#doc`/`#docbody`/`#docselect` 说明面板与 `docText` 内嵌整份使用说明（1272 行 / 约 59 KB）、`window.NUSSave.save`、`data:` URL 兜底、`openfile.value` 两处清空、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、等分布局 CSS 与 `/flash/_r.py` 说明；`classes.dex` 内含 `NUSSave` / `MainActivity` / `MediaStore` / `writeToDownloads` / `setDownloadListener` / `reportSave` 与 Toast 文案；`ble-adapter.js` 与本地源码归一化换行后完全一致。
 
 ## 为什么需要 App
 
@@ -39,7 +39,7 @@ APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRI
 1. 打开 App，点底部「**连接**」→ 在扫描列表里选 `microbit`（按 NUS 服务 UUID 过滤，**不绑定某块板子**）
 2. 首次会弹出蓝牙 / 位置权限申请，**全部允许**（Android 12+ 需要 BLUETOOTH_CONNECT / 附近设备权限）
 3. 板子需先复位进 shell（不按 A 键），且刷的是配套固件
-4. 界面自上而下：标题栏 → 「打开 .py / 保存 / 运行 / 停止」→ **代码编辑区** → **终端面板**（上半 `#termout` 显示代码执行结果，下半 `#msg` 是 3 行消息栏，专门显示连接/协议/文件等状态）→ 文件传输栏 → 「连接 / 进入 REPL」按钮栏。四个工具条按钮平分一行（`white-space:nowrap`，窄屏不换行），编辑区与终端面板**各占两者合计高度的一半**，都带同样的 1px 圆角边框；消息栏高度从原终端区域里扣，容器 `overflow:hidden`，整页不滚动。
+4. 界面自上而下：标题栏 → 「打开 / 保存 / 运行 / 停止 / 说明」→ **代码编辑区** → **终端面板**（上半 `#termout` 显示代码执行结果，下半 `#msg` 是 3 行消息栏）→ 文件传输栏 → 「连接 / 进入 REPL」按钮栏。五个工具条按钮平分一行（`white-space:nowrap`，窄屏不换行；「打开 .py」缩短为「打开」以容纳第 5 个按钮），编辑区与终端面板**各占两者合计高度的一半**，都带同样的 1px 圆角边框；消息栏高度从原终端区域里扣，容器 `overflow:hidden`，整页不滚动。点「说明」打开覆盖式全屏面板：整份《使用说明》纯文本可滚动，顶部下拉目录（105 条）跳转章节，右上「关闭」返回；面板在 `#app` 之外，不占用编辑/终端区域。
 
 **代码编辑与运行**
 
@@ -68,13 +68,30 @@ App 不绑定设备：任意 micro:bit V2 / nRF52833 板子刷同一份固件即
 
 ## 技术说明
 
-- `www/index.html`：20 行代码编辑区 + 等分终端面板（同款边框，内含 `#termout` 代码输出与 3 行 `#msg` 消息栏）+ 打开/保存/运行/停止按钮 + `routeBoard()` 按行分流协议/提示符 + 原生桥接优先的保存（桌面 Blob / 原生 data: 兜底）+ 本地命令解析 + 生命周期自动退出 REPL
+- `www/index.html`：20 行代码编辑区 + 等分终端面板（同款边框，内含 `#termout` 代码输出与 3 行 `#msg` 消息栏）+ 打开/保存/运行/停止/说明 五个按钮 + `routeBoard()` 按行分流协议/提示符（含 `NUS REPL `）+ 内嵌整份《使用说明》的说明面板（`#doc`/`docText`/`plainDoc()`/目录下拉）+ 原生桥接优先的保存（桌面 Blob / 原生 data: 兜底）+ 本地命令解析 + 生命周期自动退出 REPL
 - `www/ble-adapter.js`：适配层，把 Capacitor 原生 BLE 包装成 Web Bluetooth 风格接口（**不要随意改动**，含断线监听器去重与 `gatt.connect()` 真实建链的修复）
 - `native-entry.js`：esbuild 入口，把插件打成 IIFE 全局脚本
 - `.github/workflows/build-apk.yml`：注入蓝牙权限、`windowSoftInputMode="adjustResize"`、`WRITE_EXTERNAL_STORAGE`，并生成 `MainActivity.java` 原生保存桥接（`NUSSave` + `DownloadListener` + `MediaStore.Downloads`）
 - UUID：NUS 服务 `6e400001`，RX `6e400002`，TX `6e400003`
 - 状态栏避让：`viewport-fit=cover` + `env(safe-area-inset-top)`；键盘避让：`visualViewport` + `adjustResize`
 - APP 是 debug 签名，适合自用；上架应用商店需改签名
+
+**App 内置《使用说明》**：`www/index.html` 的 `<script type="text/plain" id="docText">` 是构建时把 `../microbit_port/使用说明.md` **全文内嵌**的快照（该文档不在本仓库，CI 取不到，只能本地生成后再编译）。面板用 `plainDoc()` 做轻量 Markdown 清理（去粗体/行内代码/链接语法/代码围栏，标题转 `■ ` 层级），逐行 `textContent` 渲染无 XSS 风险，顶部下拉目录按标题生成并用 `scrollIntoView` 跳转。文档更新后需重新注入再推送编译：
+
+```bash
+cd <工作区根目录>
+python3 - <<'PY'
+import re
+p = 'nus-app/www/index.html'
+doc = open('microbit_port/使用说明.md', encoding='utf-8').read().replace('\r\n', '\n')
+doc = '\n'.join(l.rstrip() for l in doc.split('\n'))
+s = open(p, encoding='utf-8').read()
+s, n = re.subn(r'(<script type="text/plain" id="docText">\n).*?(\n</script>)',
+               lambda m: m.group(1) + doc + m.group(2), s, count=1, flags=re.S)
+assert n == 1
+open(p, 'w', encoding='utf-8', newline='').write(s)
+PY
+```
 
 ## 故障排查
 
