@@ -83,6 +83,26 @@
             padding:7px 10px calc(11px + env(safe-area-inset-bottom, 0px));
             background:var(--panel); border-top:1px solid var(--border); }
   #btnbar button { flex:1; min-width:0; padding:9px 4px; font-size:13px; }
+  /* Built-in usage manual: full-screen overlay, opened by the 5th toolbar
+     button. Kept outside #app so it cannot disturb the 50/50 pane layout. */
+  #doc { position:fixed; inset:0; z-index:50; display:none;
+         flex-direction:column; background:var(--bg);
+         padding-top:env(safe-area-inset-top, 0px);
+         padding-bottom:env(safe-area-inset-bottom, 0px); }
+  #doc.open { display:flex; }
+  #docbar { flex:none; display:flex; align-items:center; gap:6px;
+            padding:6px 10px; background:var(--panel);
+            border-bottom:1px solid var(--border); }
+  #docbar b { font-size:12px; color:var(--accent); white-space:nowrap; }
+  #docbar button { flex:none; white-space:nowrap; padding:5px 8px; font-size:12px; }
+  #docselect { flex:1 1 auto; min-width:0; background:var(--bg); color:var(--text);
+               border:1px solid var(--border); border-radius:5px; padding:4px 6px;
+               font-family:inherit; font-size:11px; }
+  #docbody { flex:1 1 0; min-height:0; overflow-y:auto; padding:8px 10px;
+             font-size:12px; line-height:1.5; white-space:pre-wrap; word-break:break-word;
+             -webkit-overflow-scrolling:touch; }
+  #docbody div { min-height:1.5em; }
+  #docbody .doc-h { color:var(--accent); font-weight:bold; }
 </style>
 </head>
 <body>
@@ -102,10 +122,11 @@
   </header>
 
   <div id="tools">
-    <button type="button" id="btnOpen">打开 .py</button>
+    <button type="button" id="btnOpen">打开</button>
     <button type="button" id="btnSave">保存</button>
     <button type="button" id="btnRun" class="primary">运行</button>
     <button type="button" id="btnStop">停止</button>
+    <button type="button" id="btnDoc">说明</button>
   </div>
 
   <div id="editor">
@@ -138,6 +159,1292 @@
     <button type="button" id="btnRepl" disabled>进入 REPL</button>
   </div>
 </div>
+
+<!-- Full-screen usage manual. The whole 使用说明.md is embedded below by a
+     build-time script (placeholder __USAGE_DOC__); no fetch / no new file. -->
+<div id="doc">
+  <div id="docbar">
+    <b>使用说明</b>
+    <select id="docselect"><option value="">目录…</option></select>
+    <button type="button" id="btnDocClose">关闭</button>
+  </div>
+  <div id="docbody"></div>
+</div>
+
+<script type="text/plain" id="docText">
+# micro:bit V2 BLE 键盘 + OLED Shell 使用说明
+
+基于标准 MicroPython nRF port（nRF52833 + S140 7.3.0）的定制固件，提供 BLE 键盘输入、OLED 显示、5×5 LED 矩阵、蜂鸣器、加速度计、麦克风等完整功能，并附带一个接近官方 micro:bit 的 Python 兼容层。
+
+**当前版本（2026-12-08 第七次更新）**
+
+- 固件：`microbit_port/microbit_v2_ble_hid_shell.hex`（已刷入板子，含 BLE 断线自动退出 REPL 兜底、Stop/Ctrl-C 安全修复、`~RUN~` 运行流程与 `/flash/_r.py` 显式路径；1,213,536 字节，SHA-256 `5ecfb073b196410647f0003acdd81e3f79e78a198d3082f1e09697bea58cc9d4`；本轮未改）
+- 手机 App：`nus-app-apk/app-debug.apk`（4,123,162 字节，终端拆出 3 行消息栏、代码结果留在 shell；SHA-256 `e389dd59948a173e889364e52962bf6ff5accc1e31f04335b80f3cac6b438e9d`；源码 commit `de10e91`，Actions run `47953060046`）
+- 恢复固件：`microbit_port/RECOVERY_official_v2_firmware.hex`（官方原版，可随时刷回）
+
+> **稳定恢复版（2026-12-07）**：`microbit_port/RECOVERY_STABLE_20261207/` 是更早一轮实机验证稳定后冻结的**上一版**快照，包含固件 `FIRMWARE.hex`、配套 `APP.apk`、冻结 Python 源码、改动过的 C 源码、校验清单与恢复步骤。注意：当前板子与 APK 已是上面列出的新版本，恢复包里的固件/APK 是旧版；需要回滚时按该目录的 `RESTORE.md` 操作。与官方原版恢复固件的区别也见 `RESTORE.md`。
+
+新版本相对恢复包的变化、连接范围与验收状态见 **7.11.5**。
+
+---
+
+## 目录
+
+1. [快速开始](#1-快速开始)
+2. [硬件与引脚映射](#2-硬件与引脚映射)
+3. [Shell 使用](#3-shell-使用)
+4. [Shell 命令参考](#4-shell-命令参考)
+5. [键盘快捷键与全屏编辑器](#5-键盘快捷键与全屏编辑器)
+   - [触摸板鼠标模式](#触摸板鼠标模式)
+   - [全屏文件编辑器 edit()](#全屏文件编辑器-edit)
+6. [电脑传文件](#6-电脑传文件)
+7. [microbit 兼容模块 API](#7-microbit-兼容模块-api)
+   - [7.11.5 当前版本变化与验收状态](#7115-当前版本变化与验收状态)
+8. [OLED 直接控制](#8-oled-直接控制)
+9. [OLED 绘图 API（gfx）](#9-oled-绘图-apigfx)
+10. [machine 底层 API](#10-machine-底层-api)
+11. [示例代码](#11-示例代码)
+12. [故障排除](#12-故障排除)
+13. [重新编译固件](#13-重新编译固件)
+14. [SVC 调用审计工具](#14-svc-调用审计工具)
+
+---
+
+## 1. 快速开始
+
+### 开机
+
+- 板子接通电源后**自动进入 shell**，OLED 显示 `BLE OLED shell` → `scanning keyboard...`
+- 连接键盘后显示 `keyboard connected`，之后用 BLE 键盘输入命令
+
+### 连接 BLE 键盘
+
+1. 打开键盘（航世 HB168 等），按配对键让它进入广播状态（指示灯闪烁）
+2. 板子开机会自动扫描；如果开机时键盘没广播，shell 会**每 3 秒自动重试**
+3. 连上后 OLED 显示 `keyboard connected`
+
+注意：BLE 键盘一次只能连一个主机。板子复位后需要重新按键盘的配对键让它重新广播。
+
+### 进入 REPL（调试用）
+
+**按住板子上的 A 键不放，然后复位**（或重新插拔 USB）。串口会显示：
+
+```
+Button A held: skipping shell, entering REPL
+>>>
+```
+
+这样可以用电脑串口直接输入 Python。REPL 用 115200 波特率，COM5（Windows）。
+
+### 退出 REPL 回 shell
+
+复位（不按 A 键）即可。
+
+### 手机 App 控制台（推荐）
+
+装 `nus-app-apk/app-debug.apk` → 点底部「连接」→ 在扫描列表里选 `microbit` → 输入 `help` 查看命令，`repl` 进 Python REPL。界面是一屏全屏 shell，按回车或软键盘「发送」即执行，没有单独的发送按钮。详见 **7.11.4 / 7.11.5**。
+
+---
+
+## 2. 硬件与引脚映射
+
+### OLED（SSD1306 128×64）
+
+- 接在 micro:bit **P19/P20**（nRF P0.26=SCL / P1.00=SDA）
+- I2C 7 位地址 `0x3C`（如果设备写的是 `0x78`，那是 8 位写地址，右移一位即可）
+
+### 5×5 LED 矩阵
+
+- 行引脚（source，HIGH 选中）：P0.21, P0.22, P0.15, P0.24, P0.19
+- 列引脚（sink，LOW 点亮）：P0.28, P0.11, P0.31, P1.05(37), P0.30
+
+### 按钮
+
+- A = P0.14（pin 14），按下为低电平，内部上拉
+- B = P0.23（pin 23），按下为低电平，内部上拉
+
+### 蜂鸣器
+
+- P0.00（pin 0），PWM 直驱，不需要额外使能脚
+
+### 加速度计 / 磁力计（LSM303AGR）
+
+- 内部 I2C：SDA=P0.16, SCL=P0.08，400kHz
+- 加速度计 7 位地址 `0x19`（WHO_AM_I 寄存器 0x0F = 0x33）
+- 磁力计 7 位地址 `0x1E`
+
+### 麦克风
+
+- 模拟输出 P0.05（pin 5），RUN_MIC 使能 P0.20（pin 20，必须拉高才工作）
+
+### micro:bit 边缘引脚对照
+
+`Pin(n)` 用的是 **nRF52833 引脚号**，不是 micro:bit 逻辑编号。常用对照：
+
+| micro:bit 边缘 | nRF 引脚 | Python |
+|---|---|---|
+| P0 | P0.02 | `Pin(2)` |
+| P1 | P0.03 | `Pin(3)` |
+| P2 | P0.04 | `Pin(4)` |
+| P8 | P0.10 | `Pin(10)` |
+| P13 | P0.17 | `Pin(17)` |
+| P14 | P0.01 | `Pin(1)` |
+| P15 | P0.13 | `Pin(13)` |
+| P16 | P0.12 | `Pin(12)` |
+| P19 | P0.26 | `Pin(26)` |
+| P20 | P1.00 | `Pin(32)` |
+
+---
+
+## 3. Shell 使用
+
+Shell 是一个运行在 OLED 上的 Python 行编辑器，输入来自 BLE 键盘。
+
+### 输入代码
+
+直接敲代码，按回车执行。例如：
+
+```
+print(1+2)
+```
+
+OLED 上会显示 `> print(1+2)` 和结果 `3`。
+
+### 多行代码块
+
+以 `:` 结尾的行会进入块模式，提示符变成 `... `，自动缩进 4 格。输入完块内容后，**按空行（连续两次回车）执行**：
+
+```
+for i in range(3):
+print(i)
+<空行>
+```
+
+输出 `0 1 2`。嵌套块会自动增加缩进。
+
+### 长语句
+
+超过 21 字符的输入会自动折行到下一行显示，不会截断（最多 60 字符）。
+
+### 历史与光标
+
+- `↑` / `↓`：逐条翻阅历史命令
+- `PageUp` / `PageDown`：整屏翻页查看历史输出
+- `←` / `→`：在行内移动光标，可在中间插入字符
+- `Home` / `End`：跳到行首 / 行尾
+- `退格`：删除光标前的字符
+- `Tab`：插入 4 个空格
+
+### 使用变量和函数
+
+shell 的命名空间里有：`print`（输出到 OLED）、`save`、`cls`、`ls`、`cat`、`run`、`rm`、`recv`、`mem`、`ver`、`uptime`、`reboot`、`help`，以及通过 `from microbit import *` 导入的所有名字。
+
+定义函数和变量后可以后续使用：
+
+```
+def add(a, b):
+return a + b
+<空行>
+print(add(2, 3))
+```
+
+---
+
+## 4. Shell 命令参考
+
+输入 `help()` 可在 OLED 上看到简表。
+
+| 命令 | 说明 |
+|------|------|
+| `print(...)` | 显示表达式结果到 OLED |
+| `save(name)` | 保存会话代码到文件（默认 `code.py`） |
+| `cls()` / `clear()` | 清屏并清空会话（磁盘文件不动） |
+| `ls()` | 列出文件 |
+| `cat(name)` | 查看文件内容（默认 `code.py`） |
+| `run(name)` | 执行文件中的代码（默认 `code.py`） |
+| `rm(name)` | 删除文件（`.py` 文件需要 `rm('x.py', True)`） |
+| `recv(name)` | 从电脑串口接收文件 |
+| `mem()` | 显示堆内存 free/used |
+| `ver()` | 显示 MicroPython 版本 |
+| `uptime()` | 显示开机秒数 |
+| `reboot()` | 重启 shell（清状态/清屏，保持 BLE 键盘连接） |
+| `mouse()` | 触摸板鼠标绘图模式（输入 m 退出） |
+| `edit(name)` | 全屏文件编辑器（vi 风格） |
+
+### save / cls 的行为
+
+- `save()` 只保存你写的 Python 代码，**不保存管理命令本身**（save/cat/cls/ls 等不会进文件）
+- `cls()` 清空屏幕和会话，之后 `save()` 只保存清屏后新输入的语句
+- 文件里存的都是合法 Python（shell 里 `save(test.py)` 这种无引号写法会自动转成 `save('test.py')`）
+
+文件名参数可以直接写不带引号：`cat(test.py)`、`run(a.py)`、`rm(a.py)`，也可以带引号。
+
+### reboot() 说明
+
+`reboot()` **不会硬件复位**——它只重启 shell 软件：清空当前行/历史/会话、清屏、重新显示启动信息，同时清掉用户定义的变量/函数和鼠标绘图状态，但**保持 BLE 键盘连接**，所以重启后能立刻继续输入，不需要重新配对键盘。
+
+键盘断线时 OLED 会显示 `keyboard disconnected`，shell 每 3 秒自动扫描一次；按键盘配对键重新广播后会自动重连，显示 `keyboard connected`，不用复位板子。
+
+如果要做**真正的硬件复位**（比如程序跑飞了），按板子上的复位按钮。注意：硬件复位会断开 BLE，键盘需要重新按配对键才能连上（键盘一次只连一个主机，不会自动恢复广播）。按住 A 键复位则是进 REPL 调试。
+
+---
+
+## 5. 键盘快捷键与全屏编辑器
+
+| 按键 | 功能 |
+|------|------|
+| 回车 | 执行当前行 |
+| 退格 | 删除光标前字符 |
+| Tab | 插入 4 空格 |
+| ↑ / ↓ | 上一条 / 下一条历史 |
+| PageUp / PageDown | 历史向上 / 向下翻页 |
+| ← / → | 光标左移 / 右移 |
+| Home / End | 光标跳到行首 / 行尾 |
+| Shift + 数字/符号 | 输入 `!@#$%^&*()` 等 |
+| Caps Lock | 切换大小写 |
+
+Ctrl / Alt 组合键不会往编辑行插入字符（可以安全使用快捷键）。
+
+### 触摸板鼠标模式
+
+HB168 键盘带触摸板，可当作 OLED 绘图板使用。在 shell 里输入：
+
+```
+mouse()
+```
+
+进入鼠标模式后：
+- **单指滑动** → 移动光标，同时画出线条
+- **双指捏合放大** → 画笔变粗
+- **双指捏合缩小** → 画笔变细
+- 输入 **`m`** → 退出鼠标模式，回到 shell
+
+触摸板没有物理按键，所以单指滑动本身就是落笔。OLED 顶部显示 `B? W? X? Y?`（报告原始值）：B=按钮字节，W=缩放（1=放大，255=缩小），X/Y=单指位移。
+
+技术实现：触摸板用独立 HID 报告（handle 0x34，7 字节），和键盘报告（handle 0x26，8 字节）通过 handle 区分。`hid_host.read_reports()` 同时处理两种报告。
+
+### 全屏文件编辑器 edit()
+
+命令行逐行写代码不方便时，用全屏编辑器：
+
+```
+edit(a.py)         # 打开（或新建）a.py 并进入编辑器
+```
+
+**屏幕布局**（21 列 × 8 行）：
+
+```
+第0行   a.py* I 3:12      ← 文件名 / *未保存 / I插入或C命令 / 行:列
+第1-6行 代码内容（6 行可见，长行自动横向滚动）
+第7行   操作提示 / 消息
+```
+
+第 7 行提示按模式显示（21 列屏幕上完整可见）：
+- 插入模式：`Esc:cmd`（只显示这一个提示，按 Esc 进命令模式）
+- 命令模式：`i:ins w:save q:quit`（完整命令提示）
+
+操作消息（`Saved` / `Opened` / `Modified!` 等）是**一次性提示**：显示后按任意键即消失，恢复上面的按键提示行，不会常驻。
+
+**插入模式**（默认，直接打字）：
+
+| 按键 | 功能 |
+|------|------|
+| 直接打字 | 输入字符 |
+| 方向键 / PgUp / PgDn | 移动光标 / 翻页 |
+| Home / End | 跳行首 / 行尾 |
+| 退格 | 删除前一字符（行首则合并上一行） |
+| Tab | 插入 4 空格 |
+| 回车 | 换行并自动缩进（`if x:` 后自动加 4 空格） |
+| Esc | 切到命令模式 |
+
+**命令模式**（vi normal）：
+
+| 按键 | 功能 |
+|------|------|
+| `i` / `a` / `A` | 光标前插入 / 光标后 / 行尾插入 |
+| `o` / `O` | 下方 / 上方插入新行 |
+| `x` / `D` | 删除当前字符 / 删到行尾 |
+| `h j k l` | 移动光标（方向键也可用） |
+| `w` | 保存文件 |
+| `q` | 退出（有未保存改动会提示） |
+| `:` | 进入命令行 |
+
+**命令行**（按 `:` 后输入）：
+
+| 命令 | 功能 |
+|------|------|
+| `:w` | 保存 |
+| `:q` / `:q!` | 退出 / 强制退出（丢弃改动） |
+| `:wq` | 保存并退出 |
+| `:e name.py` / `:o name.py` | 打开另一个文件 |
+| `:n name.py` | 新建文件 |
+
+**典型流程**：`edit(a.py)` → 写代码 → Esc → `w` 保存 → Esc → `q` 退出 → 回 shell 用 `run(a.py)` 执行。也可以直接 `:wq` 一步保存退出。
+
+注意：编辑器接管了所有键盘输入，退出后才回到 shell。
+
+---
+
+## 6. 电脑传文件
+
+### 方式 A：双击工具（推荐）
+
+1. 在 shell 里用键盘输入 `recv(a.py)`，等 OLED 显示 `READY send file...`
+2. 双击桌面上的 `传文件到microbit.bat`
+3. 把要传的 `.py` 文件**拖进窗口**，回车
+4. OLED 显示 `RECV a.py NL OK` 即完成
+
+### 方式 B：命令行
+
+板子上输入 `recv(name.py)` 后，电脑执行：
+
+```bash
+/c/msys64/usr/bin/python3 /c/Users/l/CodeBuddy/20261122143653/microbit_port/send_file.py "C:\path\to\file.py"
+```
+
+脚本按行发送，最后发 `~EOF~` 结束。板子会自动过滤结束标记和末尾空行。传完电脑端会打印 `RESULT: board confirmed RECV_OK ...`（板子通过串口回传确认），不用再看 OLED。
+
+**端口选择**：优先用命令行第 2 个参数指定（如 `send_file.py file.py /dev/ttyS6`），其次环境变量 `MICROBIT_PORT`，再次上次记住的端口（存在 `~/.microbit_last_port`），最后自动选最高号 ttyS（COM7 = `/dev/ttyS6`）。
+
+**中文注释**：支持 UTF-8 中文。脚本按 16 字节分批、每字节约 250us 延时发送，防止板端逐字符解码时缓冲区丢字节。中文字符在板端用文本模式正确写回文件。
+
+### 传完后
+
+```
+cat(a.py)      # 查看内容
+run(a.py)      # 执行
+```
+
+注意：如果程序里有 `while True` 死循环，会占用 shell（键盘输入失效），按 **A 键复位**退出。
+
+---
+
+## 7. microbit 兼容模块 API
+
+在 REPL 或 shell 里 `import microbit`，或 `from microbit import *`。
+
+### 7.1 display（5×5 LED 矩阵）
+
+```python
+import microbit
+
+microbit.display.clear()                    # 清屏（切换图案前手动调用）
+microbit.display.set_pixel(2, 2, 1)         # 点亮 (x=2, y=2)，坐标 0-4
+microbit.display.get_pixel(2, 2)            # 读取像素
+microbit.display.show(microbit.Image.HEART) # 显示内置图案（Image 会覆盖全部 25 点）
+microbit.display.scroll('Hello')            # 逐字符静态显示
+microbit.display.scroll('Hi', 1000)         # 每字符显示 1000ms
+microbit.display.hold(3000)                 # 保持当前图案显示 3 秒（REPL 用）
+```
+
+**清屏语义**：`set_pixel()` 和 `show()` 都**不自动清屏**——它们只修改/覆盖 framebuffer 里对应的像素。切换图案或画单点前需手动 `display.clear()`：
+
+```python
+microbit.display.clear()
+microbit.display.set_pixel(2, 2, 1)   # 现在只有 (2,2) 一个点亮
+```
+
+**LED 扫描由 C 层 TIMER2 中断驱动**（`display` C 模块），在 shell 和 REPL 里都**自动持续刷新**——`show()` 后图案一直亮着，不需要 `hold()` 或手动 tick。`hold(ms)` 保留仅为 API 兼容（内部就是普通 sleep）。`import microbit` 时自动启动扫描；`display.tick()` 变成空操作（兼容旧代码）。
+
+`scroll(text, delay=600)` 有两个参数：文本和每字符显示毫秒数，字符间固定间隔 150ms。支持 A-Z（自动转大写）、0-9、空格、`?` `!` `.`。
+
+### 7.2 Image 内置图案
+
+```python
+Image.HEART         # 心形
+Image.HEART_SMALL   # 小心形
+Image.HAPPY         # 笑脸
+Image.SAD           # 哭脸
+Image.SMILE         # 同 HAPPY
+Image.FROWN         # 同 SAD
+Image.YES           # 对勾
+Image.NO            # 叉
+Image.TRIANGLE      # 三角形
+Image.DIAMOND       # 菱形
+Image.SQUARE        # 方形
+Image.SQUARE_SMALL  # 小方形
+Image.CHESSBOARD    # 棋盘
+Image.ALL_CLOCKS    # 单点时钟
+```
+
+自定义图案（字符串，'1'=亮，'0'=灭）：
+
+```python
+img = Image('10001/01010/00100/01010/10001')
+microbit.display.show(img)
+```
+
+或用换行：
+
+```python
+microbit.display.show('10001\n10001\n11111\n10001\n10001')  # H
+```
+
+Image 对象方法：`set_pixel(x, y, v)` / `get_pixel(x, y)`。
+
+### 7.3 button_a / button_b
+
+```python
+microbit.button_a.is_pressed()   # 当前是否按住，返回 True/False
+microbit.button_a.was_pressed()  # 自上次调用以来是否按下过
+microbit.button_a.get_presses()  # 返回按下次数并清零
+microbit.button_b.is_pressed()
+```
+
+### 7.4 music（蜂鸣器）
+
+```python
+microbit.music.play('A', 500)    # 播放 440Hz 500ms
+microbit.music.play('C#', 200)
+microbit.music.stop()            # 停止
+```
+
+音符：C C# D D# E F F# G G# A A# B（大写），频率表 523~988Hz。
+
+底层 PWM 用法见第 10 节。
+
+### 7.5 accelerometer（加速度计）
+
+```python
+microbit.accelerometer.get_x()        # X 轴，milli-g
+microbit.accelerometer.get_y()        # Y 轴
+microbit.accelerometer.get_z()        # Z 轴
+microbit.accelerometer.get_values()   # (x, y, z) 元组
+microbit.accelerometer.whoami()       # 0x33 = LSM303AGR
+```
+
+平放时 Z ≈ 1000 milli-g（1g），倾斜时对应轴变化。量程 ±2g。
+
+### 7.6 compass（罗盘 / 磁力计）
+
+```python
+microbit.compass.get_x() / get_y() / get_z()   # 磁场强度原始值
+microbit.compass.get_values()                  # (x, y, z) 元组
+microbit.compass.heading()                     # 方位角 0-360 度
+microbit.compass.whoami()                      # 0x40 = LSM303AGR 磁力计
+```
+
+与加速度计共用 LSM303AGR 芯片，内部 I2C 地址 0x1E。`heading()` 用 X/Y 磁场计算方位，需要远离铁磁性物体并做校准才准确。
+
+### 7.7 thermometer（内部温度）
+
+```python
+microbit.thermometer.temperature()    # 摄氏度，如 22.75
+```
+
+读取 nRF52833 片内温度传感器（不是外接芯片），读数受芯片自热影响，接近 CPU 温度。
+
+### 7.8 microphone（麦克风）
+
+```python
+microbit.microphone.calibrate()       # 安静时校准零点（建议先调用）
+microbit.microphone.level()           # 音量 0-255
+microbit.microphone.sound_level()     # 别名
+```
+
+模块 import 时会自动拉高 RUN_MIC(P0.20) 使能麦克风。软件增益 + 基线扣除，说话时 level() 会有明显变化。
+
+### 7.9 延时函数
+
+```python
+microbit.sleep(1000)      # 1000ms，延时期间保持 LED 矩阵刷新
+microbit.sleep_ms(500)    # 同上
+microbit.sleep_us(100)    # 100 微秒
+microbit.running_time()   # 开机以来的毫秒数
+```
+
+如果程序里有 LED 图案在显示，推荐用 `microbit.sleep()` 而不是 `time.sleep_ms()`，否则 LED 会闪断。
+
+### 7.10 边缘引脚
+
+```python
+microbit.pin0   # P0.02
+microbit.pin1   # P0.03
+microbit.pin2   # P0.04
+microbit.pin8   # P0.10
+microbit.pin13  # P0.17
+microbit.pin14  # P0.01
+microbit.pin15  # P0.13
+microbit.pin16  # P0.12
+microbit.pin19  # P0.26 (I2C SCL)
+microbit.pin20  # P1.00 (I2C SDA)
+```
+
+这些是 `machine.Pin` 对象，用 `value()` 读写（不是官方固件的 `read_digital()`）：
+
+```python
+microbit.pin0.value()          # 读，返回 0/1
+microbit.pin0.value(1)         # 写高电平
+microbit.pin0.value(0)         # 写低电平
+```
+
+### 7.11 nus（手机串口 / BLE NUS）
+
+shell 启动时会自动开启 Nordic UART Service（NUS），OLED 显示 `NUS ready (phone serial)` 后，手机就能连接。
+
+**手机端**（用 nRF Connect、BLE 串口 App 或本项目 App）：
+1. 扫描并选择**广播 NUS 服务**的设备（App 按服务 UUID 过滤，不绑定设备名/MAC；无配对、无 PIN）
+2. NUS 服务 UUID：`6e400001-b5a3-f393-e0a9-e50e24dcca9e`（广播名默认 `microbit`，只用于显示）
+3. **RX 特性** `6e400002`（手机→板子）：写入文字
+4. **TX 特性** `6e400003`（板子→手机）：订阅 notify
+
+**是否绑定某块板子**：不绑定。任意 micro:bit V2 / nRF52833 板子刷同一份固件即可连接，App 不用改、不用重编译、不用在系统蓝牙里配对；每次点「连接」都重新扫描由你选择，`deviceId` 不持久化。原厂官方固件没有 NUS 服务，会被过滤器筛掉。限制：一次只能连一台（`periph_role_count = 1`）；多台板子同时上电会出现多个同名 `microbit`，只能靠信号强弱分辨，建议一次只上一块；无配对意味着附近任何人都能连上控制板子。板子连 BLE 键盘同样不绑定（按 HID 服务 UUID / Appearance 扫描并连第一个找到的）。详见 **7.11.5**。
+
+**板子端 API**（在 shell 或 REPL 里）：
+
+```python
+import nus
+
+nus.recv()              # 读取手机发来的字节（无数据返回 None，读后清空）
+nus.send('Hello phone') # 发字符串给手机（需手机先订阅 TX notify，按 20 字节自动分包）
+nus.send(b'\x01\x02')   # 也可发字节
+nus.connected()         # 手机是否真的连上了（True = 已连接）
+nus.tx_subscribed()     # 手机是否已订阅 TX notify（订阅后 send 才能成功）
+nus.advertising()       # NUS 服务是否已启动广播
+nus.start() / nus.stop()# 启动 / 停止（shell 启动时已自动 start）
+```
+
+**手机端必须启用 TX notify 订阅才能收到板子发送的数据**：nRF Connect 里连接 `microbit` → 展开 NUS 服务 `6e400001` → TX 特征 `6e400003` → 点 notify 订阅图标。未订阅时 `nus.send()` 会抛 `OSError("TX notify not subscribed...")`（底层 `0x3401 = BLE_ERROR_GATTS_SYS_ATTR_MISSING`）。`Characteristic.get_handles()` 返回 `(value_handle, cccd_handle)` 供诊断。
+
+`nus.send()` 返回成功分包数（未连接返回 0，订阅失败抛 OSError 而非静默丢弃）。
+
+shell 里查看手机发来的数据，直接输入：
+
+```
+import nus; print(nus.recv())
+```
+
+示例：手机端写入 `HELLO`，板子端 `nus.recv()` 返回 `b'HELLO'`。
+
+**发送测试程序**：项目里有 `nus_test.py`，用 `recv(nus_test.py)` 传上板、`run(nus_test.py)` 运行——它会等手机连上后每 0.5 秒 `send()` 一条递增计数，OLED 显示发送进度，按 **A 键**停止。手机端需先连上并订阅 TX notify 才能收到。
+
+注意：NUS 和 BLE 键盘同时工作（S140 Central + Peripheral 双角色）。键盘的连接/断开不会影响手机串口状态（按角色过滤）。
+
+**断连自动重广播 + 自动退出 REPL（当前固件）**：SoftDevice 在手机连接时会自动停止广播。断开后由 C 层 `ble_drv.c` 在 GAP 断开事件里请求重启广播，再由 `nus.py` / `nusrepl.read()` 在主上下文消费该请求，因此**即使在 REPL 模式下（shell 主循环不运行）也能重新被发现**——`micropython.schedule()` 在这里不可靠，不要再依赖它。同时，若断开时仍处在手机 REPL，固件会自动执行 `import nus; nus.repl_off()` 恢复 shell，键盘/OLED 不再卡死（见 7.11.5）。若需显式停止广播用 `nus.stop()`。
+
+#### 7.11.1 手机传 py 代码到板子（nrecv）
+
+不用电脑 USB，直接用手机把 `.py` 文件上传到板子 flash：
+
+1. 板子 shell 里输入 `nrecv('demo.py')`（键盘），OLED 显示 `NRECV demo.py ready`，同时手机收到 `READY demo.py ~EOF~ to end`
+2. 手机往 **RX 特性 `6e400002`** 逐行写入 py 代码（每行一次 write，UTF-8 文本）
+3. 全部写完后，手机再写一行 `~EOF~`（结束标志）
+4. 板子逐行写入 `/flash/demo.py`（边收边写，不占大内存），手机收到 `RECV_OK demo.py NL OK` 回执
+5. shell 里 `run(demo.py)` 即可运行
+
+- 超时 8 秒无数据自动结束（未收到 `~EOF~` 也会保存已收内容，回 `TIMEOUT`）
+- 文件名自动补 `.py` 后缀；UTF-8 中文注释支持（按原始字节攒行后统一 decode）
+
+#### 7.11.2 手机 REPL（~REPL~ 命令）
+
+把完整的 MicroPython REPL 搬到手机上——手机看到 `>>>` 提示符，可输入任意 Python 表达式并看到结果，不用 USB 串口：
+
+1. 板子进 shell（复位，不按 A），手机连接 NUS + **订阅 TX notify**
+2. 手机往 **RX 特性 `6e400002`** 写命令 `~REPL~`（匹配 `REPL` 核心，全角波浪号 `～` 也认）
+3. shell 自动退出并进入 REPL，手机收到 `>>>` 提示符
+4. 之后手机写的每行都是 Python 命令，结果通过 TX notify 回传（输出攒一行后整块发出）
+   - 例：写 `1+1\n`（字面反斜杠 n 也当回车）→ 收到 `2` 和新 `>>>`
+5. 手机写 `import nus; nus.repl_off()` 恢复：切回 USB 串口 REPL **并重启 shell 主循环**，BLE 键盘重新可打字（实测确认）
+
+**注意**：`~REPL~` 进入 REPL 后 shell 主循环已退出，键盘轮询停止——键盘灯虽亮但按键无反应，这是 REPL 模式的预期行为。只有执行 `nus.repl_off()` 重启 shell 循环后键盘才恢复。实现上 shell 主循环已抽成可重入函数 `shell_main.main_loop()`，`repl_on()` 让它 break，`repl_off()` 重新调用它。
+
+**实现要点**（C 层 `modules/board/modnusrepl.c` + `nus.py`）：
+- `os.dupterm()` 槽位从 1 扩到 2：槽 0 = USB UART，槽 1 = NUS stream；激活手机 REPL 时 detach 槽 0（避免双输出把 DAPLink 串口缓冲撑爆崩溃）
+- NUS stream 实现 `read/write/ioctl`：read 从 256 字节 RX ringbuf 取（无数据返回 EAGAIN 让 dupterm 继续轮询）；write 攒缓冲，REPL 等输入时一次性 notify 发出（逐字符发手机只显示最后一个）
+- 字面 `\n` / `\r` 自动转成真换行（手机 App 常把 `\n` 发成两个字符）
+- `ble_drv_attr_s_notify_safe()` 带 TX 队列流控 + 重试（逐字符 notify 时防丢包）
+- shell 主循环新增 `micropython.poll_sched()`（新增 C API）——否则 `micropython.schedule()` 排队的 BLE 事件回调在 shell 里永不执行
+- `~REPL~` 命令在 GATTS write handler 里用 `micropython.schedule()` 延迟执行（SVC 不能在 SWI2 中断里调）
+
+**实测**：手机写 `~REPL~` 收到 `>>>`，写 `1+1\n` 收到 `2`，完整 REPL 双向工作（用户确认）。
+
+#### 7.11.3 网页控制台（Web Bluetooth，电脑 + Android 手机）
+
+项目 `web/` 目录提供一个网页版 NUS 控制台，用浏览器直接通过 Web Bluetooth 连接板子，**无需 nRF Connect、无需键盘、无需逐行手动输入**：
+
+- **整文件传输**：选一个 `.py` 文件点「传输文件到板子」，网页自动写 `~RECV:文件名~` 命令启动板子接收，然后逐行分包（write-with-response 带确认）发完整文件，最后 `~EOF~`，板子回 `RECV_OK` 回执
+- **REPL 终端**：网页输入 Python 命令回车发送，TX notify 输出显示在终端（支持 ↑↓ 历史）
+- **板子文件**：`ls` 按钮列出 flash 文件
+
+**启动**（在 `web/` 目录）：
+
+```bash
+cd /c/Users/l/CodeBuddy/20261122143653/web
+/c/msys64/usr/bin/python3 serve.py 8443          # HTTPS（默认）
+# 或： python3 serve.py http 8080                # 仅 localhost 的 HTTP
+```
+
+首次运行自动用 openssl 生成自签证书（`cert.pem`/`key.pem`，10 年有效）。
+
+**访问**：
+- 电脑：`https://localhost:8443`（Chrome/Edge，Web Bluetooth 直接可用）
+- **Android 手机**：先查电脑局域网 IP（`ipconfig`，如 `192.168.2.110`），浏览器打开 `https://192.168.2.110:8443`，**接受自签证书警告**（点"继续访问"），然后用 Web Bluetooth 连接
+- **鸿蒙系统**：鸿蒙自带浏览器（ArkWeb，基于 Chromium）**不支持 Web Bluetooth**——网页会自动检测并提示。你的鸿蒙能装 APK，请在应用市场安装 **Chrome 浏览器**，用 Chrome 打开上面的 HTTPS 地址即可正常使用（页面会自动检测浏览器能力并给出提示）
+- iPhone Safari 不支持 Web Bluetooth，无法使用本页（需用电脑或 nRF Connect）
+
+**快捷启动**：双击 `web/启动服务器.bat` 即可启动 HTTPS 服务（Windows）。
+
+**传输速度**：网页每包/每行之间有延时（25ms/30ms），这是必须的——板子在 BLE 中断里执行 Python 事件处理，连续高速写入会撑爆 SoftDevice 队列导致板子 assert 卡死。传输一个几十行的文件约需数秒，属正常。
+
+**单文件说明**：`web/index.html` 是完全自包含的单 HTML（CSS/JS 全内联，零外部依赖）。但因 Web Bluetooth 要求 HTTPS/localhost 安全上下文，单 HTML 用 `file://` 直接打开无法使用蓝牙——必须通过 `serve.py` 提供的 HTTPS 地址访问。
+
+**固件端配套**（问题 38/39/41）：`nus.py` 新增 `~RECV:文件名~` 命令——GATTS write 检测到后**只设标志位**（SWI2 中断里安全），shell 主循环每轮检查并调用 `nus.start_recv()`，**非阻塞状态机**：`poll_recv()` 每轮处理数据（边收边写 flash），收到 `~EOF~` 后回执。所有 ACK 用 `_safe_send()` 保护。**重要**：不要用 `micropython.schedule()` 做 GATTS 命令回调——从 REPL 退出后（`repl_off()` 嵌套调用 main_loop）schedule 队列处理异常，回调永不执行；标志位轮询可靠。同样原因 `~REPL~` 命令也用标志位轮询。
+
+#### 7.11.4 Android/鸿蒙 App（原生 BLE，无需服务器）
+
+若想把控制台装成 App 直接用一个 HTML 文件在手机上运行（不用电脑服务器、不用浏览器 Web Bluetooth 限制），项目 `nus-app/` 提供 Capacitor 工程：
+
+- **原理**：Web Bluetooth 在 `file://` 和 Android WebView 下不可用（浏览器硬限制）。该 App 用 Capacitor + `@capacitor-community/bluetooth-le` 插件走**原生 BLE**，`www/ble-adapter.js` 把原生 API 包装成 Web Bluetooth 风格，网页代码几乎不改。
+- **编译**：本机无需 Android 环境——把 `nus-app/` 上传到 GitHub，GitHub Actions（`.github/workflows/build-apk.yml`）云端编译出 APK，从 Artifacts 下载 `app-debug.apk` 装到手机。
+- **详见** `nus-app/README.md`（含完整上传/编译/安装步骤）。
+- **当前状态**：APK 已由 GitHub Actions 编译并下载到 `nus-app-apk/app-debug.apk`（4,123,162 字节，commit `de10e91`，run `47953060046`）；包内 `index.html`（`#termout`/`#msg` 双通道、`routeBoard()` 按行分流、裸提示符保留、`ackBuffer += s` 原样、`btnSave`/`NUSSave`、`data:` URL 兜底、`openfile.value` 两处清空、等分 CSS、`~RUN~`、`/flash/_r.py` 说明）、`classes.dex`（`NUSSave`/`reportSave`/`MainActivity`/`MediaStore`/`setDownloadListener`）、`ble-adapter.js` 一致性，以及 Manifest 蓝牙权限、`WRITE_EXTERNAL_STORAGE`、`windowSoftInputMode="adjustResize"` 均已校验。使用方式与版本差异见 **7.11.5** 和 `nus-app/README.md`。
+
+#### 7.11.5 当前版本变化与验收状态
+
+> 记录时间：2026-12-08（当前固件 + 编辑区/终端等分 App + 3 行消息栏 + 「保存」原生桥接与 Toast 修复 + 断线自动退出 REPL 兜底 + Stop/Ctrl-C 修复 + `~RUN~` 运行流程）。
+
+**当前版本 vs 稳定恢复版**
+
+| 项目 | 当前版本 | 稳定恢复版 `RECOVERY_STABLE_20261207/` |
+|---|---|---|
+| 固件 | `microbit_v2_ble_hid_shell.hex`，已刷入板子，含断线自动退出 REPL 兜底、Stop 安全修复、`~RUN~`；SHA-256 `5ecfb073b196410647f0003acdd81e3f79e78a198d3082f1e09697bea58cc9d4` | `FIRMWARE.hex`（SHA-256 `7fcbe74425120cf296558a6a830214015539876a748a47ff0972489df452fabc`） |
+| 手机 App | `nus-app-apk/app-debug.apk`（4,123,162 字节，20 行编辑区 + 等分终端区 + 打开/保存/运行/停止 + 3 行消息栏，commit `de10e91`，run `47953060046`） | `APP.apk`（旧界面，commit `47d4f33`） |
+| 状态 | 编译 / 构建 / 本地浏览器 / 板载串口校验通过，刷机完成 | 用户实机确认「稳定」的**上一版** |
+
+恢复包是回滚用的旧快照，不是当前版本；回滚步骤见 `RECOVERY_STABLE_20261207/RESTORE.md`（与官方原版恢复固件的区别也在该文件）。
+
+**App 界面变化（问题 49 / 51）**
+
+- 一屏不滚动：自上而下为标题栏 → 「打开 .py / 保存 / 运行 / 停止」工具条 → 代码编辑区 → 终端输出区 → 文件传输栏 → 状态按钮栏；容器 `overflow:hidden`，`viewport-fit=cover` + `env(safe-area-inset-top)` 避开系统状态栏，`visualViewport` + `windowSoftInputMode="adjustResize"` 保证软键盘弹出时编辑区与工具按钮仍可见。四个按钮 `flex:1` 平分且 `white-space:nowrap`。
+- **编辑区与终端区平分两者合计高度**：两者都用 `flex:1 1 0` 且**盒模型一致**（同样的 `margin:0 10px 6px; padding:8px 10px; border:1px solid var(--border); border-radius:5px`）。flex 会把 padding+border 计入基础尺寸，若只给终端加框，它会比编辑区高约 17px；因此边框放在 `#editor` 上而不是 `#cmd` 上，避免双层边框。`#editor:focus-within` 高亮边框。
+- **终端面板内分两层（问题 57）**：`#term` 盒模型不变，内部改为 `display:flex; flex-direction:column`，拆成上方 `#termout`（可滚动，只放代码执行结果）与下方 `#msg`（`height:4.8em` ≈ 3 行、`border-top` 分隔、灰色小字、可滚动、最多保留 40 行）。`log()` 写消息栏、`out()` 写代码区；`onNotify()` 经 `routeBoard()` 按行把 `READY/RECV_OK/REPL OFF/TIMEOUT/ERR` 与 `>>> /... ` 提示符送消息栏，其余送代码区；`ackBuffer += s` 原样保留，`waitAck()` 不受影响。裸 `>>> ` 留在缓冲等迟到的 echo，避免 echo 失去前缀误入代码区。消息栏高度从原终端区域里扣，`#editor`/`#term` 仍 248/248 等分、页面不增高。
+- 编辑区是 20 行 `textarea`：普通回车换行，`Ctrl+Enter` 运行，`Ctrl+↑/↓` 翻历史；「打开 .py」用隐藏 `<input type="file">` 从手机载入文件编辑。点击「打开」前先清 `openfile.value`，读完在 `change` 的 `finally` 里再清一次，**重复选同一个 .py 也能重新载入**（问题 54）。
+- 「保存」在「打开 .py」右边：默认名取最近打开的文件名 → 文件传输栏「板子文件名」→ `code.py`，自动补 `.py`；空编辑区只提示。优先调原生桥接 `window.NUSSave.save(name, base64)` 写入系统「下载」目录，桌面浏览器仍走 Blob + `<a download>`。不写板子、不需蓝牙、无新增 npm 依赖。
+- 「运行」把整段代码发到板子：必要时先退出 REPL → `~RUN~` → 逐行限速传输 → `~EOF~` → `RECV_OK` → 固件 `exec()` 执行并回传输出，运行后停留 REPL。代码上限 8KB，结果需显式 `print`；`~RECV:name~` 控制字 >20 字节会被拦截。
+- 「停止」发送 Ctrl-C；仅 REPL 且已连接时可用。
+- **单行本地命令智能路由**：只有单行且命中 `help/connect/disconnect/repl/exit/quit/ls/clear` 才走本地解析，其余（含多行）一律当代码运行。
+- 两个状态按钮：「连接 / 断开」「进入 REPL / 退出 REPL」（REPL 中高亮），由单一 `renderUI()` 渲染。
+- 文件传输需先退出 REPL，成功后终端显示 `RECV_OK`。
+
+**「保存」真机不落盘与原生桥接（问题 55）**
+
+用户实机反馈「没有下载通知」：`a[download]` + Blob 在 Capacitor 的 Android WebView 里被静默忽略（WebView 默认不处理页面下载，Capacitor 的 blob 下载支持仍是未合并 PR #5498）。按用户选定的「原生保存桥接」路线，CI 生成 `com.microbit.nusconsole.MainActivity`（继承 `BridgeActivity`），在 `onCreate` 里通过 `getBridge().getWebView()` 注入 `NUSSave` JS 接口与 `DownloadListener`；`SaveBridge.save(name, base64)` 解码后由 `writeToDownloads()` 写入系统「下载」目录（Android 10+ 用 `MediaStore.Downloads` + `IS_PENDING`，低版本用公共 `Downloads` 目录 + `WRITE_EXTERNAL_STORAGE`），同名自动加 `(1)`，结果 Toast 提示。前端优先走 JS 接口；若桥接对象不存在且是原生平台，降级为 `data:` URL + `<a download>` 交给 `DownloadListener`（`blob:` 宿主无法解析）；桌面仍用 Blob。UTF-8 经 `TextEncoder` + `btoa` 编码，中文不乱码。
+
+**`_r.py` 的位置（问题 53）**
+
+板子启动由 `_boot.py` 把 64 KiB LFS2 挂载到 `/flash` 并 `os.chdir("/flash")`，`MICROPY_VFS_LFS2=1`、`FS_SIZE=64k`。因此原来的相对路径 `open("_r.py","w")` **本来就落在 flash 文件系统**（`/flash/_r.py`），不是 RAM。本版把 `nus.RUN_NAME` 显式改成 `/flash/_r.py`，去掉对当前工作目录的隐式依赖，`ls()`/`cat()` 也能无歧义定位；`vfs.c` 的 `mp_vfs_lookup_path()` 会把绝对路径前缀 `/flash` 映射到挂载点。板载串口实测：`os.getcwd()` = `/flash`，绝对路径写入/回读/删除均正常。**注意**：每次「运行」都会覆盖写一次 flash，LFS2 有磨损均衡但频繁运行仍有擦写损耗；若日后改为 RAM-only（`exec` 字符串），需重新评估 8KB 代码在 nRF52833 堆上的开销。
+
+**退出时自动退出 REPL 与固件兜底（问题 50）**
+
+- App 侧：点「断开」、输入 `disconnect`、切到后台或退出程序时，只要链路还在就先发 `import nus; nus.repl_off()\n`，用 `replExitSent` 去重。**切到后台也会退出 REPL**，切回来需重新点「进入 REPL」。
+- 固件侧：`.tools/micropython-src/ports/nrf/modules/board/modnusrepl.c` 的 `nusrepl_read()`（由 REPL 在主上下文轮询）发现「NUS REPL 仍启用 + 手机链路已断」时，把 `\nimport nus; nus.repl_off()\n` 写入 RX 环形缓冲，由 REPL 自己执行，恢复 shell 主循环、BLE 键盘与 OLED；同时停止向死链 notify。一次会话只注入一次，App 正常先发 `repl_off()` 时不会重复。覆盖 App 被强杀、闪退、走出范围、链路超时等无法发命令的场景，不依赖 `micropython.schedule()` 或 GAP observer，也不在 SWI2 中断里调 `os.dupterm()`。
+- 断连后广播自动重启（见 7.11），手机可重新扫描到板子；板子异常时按复位键，或重连后先「进入 REPL」再「退出 REPL」。
+
+**REPL 空闲时点「停止」导致蓝牙断连、再也扫不到（问题 52）**
+
+- **现象**：在 REPL 状态下点 App 的「停止」按钮，过一段时间蓝牙自动断开，之后再也扫描不到板子。
+- **根因**：`nusrepl_feed()` 收到 `0x03` 时只要 NUS REPL 启用就无条件 `mp_sched_keyboard_interrupt()`。用户代码执行期间，`parse_compile_execute()` 有 `nlr_push` 兜住 KeyboardInterrupt，只是打印 traceback 后回到 REPL；但 **REPL 空闲时 `readline()` 外层没有 `nlr_push`**，异常逃逸到 `nlr_jump_fail()` → `__fatal_error()` 的死循环。主上下文卡死后不再轮询，`ble_drv_adv_restart_poll()` 永远不被调用；链路监督超时断开，广播不重启，板子就永久失联（另一条路径是 `pyexec_friendly_repl()` 返回非 0 → `main.c` 的 `mp_deinit()` → `sd_softdevice_disable()` → 软复位，而 `usb_cdc_init()` 的 `static initialized` 不会重置，SoftDevice 同样不再启用）。
+- **修复**：`nusrepl_feed()` 引入 `shared/runtime/interrupt_char.h`，按 `mp_interrupt_char` 分流——仅当它等于 `0x03`（即 `parse_compile_execute()` 正在执行用户代码、有 `nlr_push` 保护）时才调度 KeyboardInterrupt；REPL 空闲时把 `0x03` 当普通输入字节推入 RX 环缓冲，由 `readline()` 返回 `CHAR_CTRL_C`，`pyexec_friendly_repl()` 只打印一个新提示符并 `continue`。这也是标准 MicroPython UART/dupterm 驱动的做法（`os_dupterm.c:157` 同样用 `mp_interrupt_char` 判断）。`enabled=false`（shell 模式）时仍完全忽略 Ctrl-C，OLED/键盘主循环不会被打断。
+- **效果**：运行中按停止 → 中断该段代码并留在 REPL；空闲时按停止 → 只刷新提示符，不退出 REPL、不软复位、不掉广播。
+
+**连接范围**：不绑定某块板子，详见 7.11 开头「是否绑定某块板子」——按 NUS 服务 UUID 过滤、无配对、一次只连一台、多台同名 `microbit`；原厂官方固件无 NUS 服务会被筛掉；BLE 键盘同样不绑定。
+
+**验收状态**
+
+- 已完成：全量 `make BOARD=MICROBIT_V2 SD=s140 clean` 重编译 `BUILD EXIT=0`（`text 285484`）；合并无地址重叠（应用 `0x027000 - 0x06CBF3`，285,684 字节，合并 hex 1,213,536 字节）；ELF 内含 `/flash/_r.py`、`~RUN~`、`mp_interrupt_char`、`mp_sched_keyboard_interrupt`；刷入板子（hex 被消费、无 `FAIL.TXT`）。板载串口实测 `nus.RUN_NAME=/flash/_r.py`、`os.getcwd()=/flash`、`start_run`/`run_file` 冻结成功，绝对路径写入/回读/删除 `print(42)` 均正常，随后复位回 shell。
+- 已完成：本地浏览器 490×683 校验编辑区与终端**严格等分 248/248px** 且两者边框一致（`1px solid var(--border)`、`5px` 圆角），`body overflow:hidden`、`docScroll=683` 无页面滚动；模拟键盘弹出（可视高度 560px）时仍是 186/186px，编辑区与「打开 / 保存 / 运行 / 停止」四个按钮完整可见；360×640 真机宽度下按钮各 81px 不换行、226/226 等分；`help` 输出含 `/flash/_r.py`、停止与保存按钮说明，多行代码走 `runCode()` 且未连接时提示「未连接。先点「连接」。」，控制台只有预期的 `capacitor.js` / `bluetoothle-bundle.js` 404（浏览器环境，APK 内存在）。CDP 实测连续两次选同一 `demo.py` 都成功载入、点击「打开」后 `filesBefore=1 → filesAfter=0`；三条保存路径（原生桥接 / 桌面 Blob / 原生 `data:` 兜底）均校验文件名、UTF-8 内容与日志，四按钮仍平分、248/248 等分不滚动。CDP 实测消息栏分流（协议行/提示符进消息栏、代码结果进 shell、ACK 原样、跨分片合并、裸提示符保留、help/clear/行数上限），`#editor` 248 / `#term` 248 / `#termout` 171 / `#msg` 53px 且不滚动，截图确认观感；Actions run `47953060046` `success`，APK 内 `#termout`/`#msg`/`routeBoard()`/`BOARD_MSG`/`ackBuffer += s` 与桥接 dex 符号、Manifest 权限、`ble-adapter.js` 一致性全部命中。
+- **待鸿蒙手机实机验收**：消息栏 3 行显示与滚动、代码输出/状态分流观感、IME 下消息栏可见；点「保存」后 Toast「已保存 xxx.py 到下载目录」弹出、系统「下载」目录出现 .py、中文内容正确、同名 `(1)` 递增；新 APK 在鸿蒙 WebView/输入法下的等分布局与边框、四个按钮不换行；重复打开同一 .py 能刷新编辑区；连接 / 断开 / 重连、进 / 退 REPL、打开 .py、运行自动执行并回传 `print` 输出、停止（运行中 + 空闲两种）、运行后留 REPL、停止后广播仍可扫描；强杀 App 或开飞行模式后板子 shell / 键盘 / OLED 自动恢复、重连后可再次进 REPL 与传文件；终端无重复乱码、不误报「键盘断开」。本地浏览器与板载串口不能替代真机 WebView / BLE 链路验证。
+
+### 7.12 sensor（Logo 触摸 + 环境光）
+
+C 层硬件测时模块，用 GPIOTE + TIMER + PPI 实现（与官方 Codal 相同原理）：
+
+```python
+import sensor
+
+sensor.touch_calibrate()      # 标定未触摸基线（手指远离 Logo 时调用）
+sensor.touch_read()           # 原始充放电 tick 数（未触摸约 968，触摸饱和 30000）
+sensor.touch_is_touched()     # True = 手指触摸金色 Logo
+sensor.light_read()           # 环境光 0-255（越大越亮）
+sensor.light_raw()            # 原始充电 tick 数（调试用）
+```
+
+实现细节：Logo 触摸用 **P1.04**（nRF pin 36）+ TIMER3/PPI2/GPIOTE0，环境光用 LED 矩阵 row1（P0.21）+ TIMER4/PPI3/GPIOTE1。光感时把列置高反偏、行拉低后测光电流充电上升时间。**光感与 LED 显示可共存**：`light_read()` 内部会先 `display_scan_pause()` 暂停 C 层扫描并锁定引脚状态，测完 `display_scan_resume()` 恢复，framebuffer 不受影响（实测测光后图案仍在）。
+
+---
+
+## 8. OLED 直接控制
+
+OLED 用 `ssd1306` 模块，128×64，5×7 字体，21 列 × 8 行。
+
+```python
+import ssd1306
+from small_text import add_text
+
+ssd1306.initialize()          # 初始化（shell 启动时已做过，可省略）
+
+# 清屏
+for i in range(1024):
+    ssd1306.screen[i] = 0
+
+add_text(0, 0, 'HELLO')       # 在第 0 行、第 0 列显示文字
+add_text(0, 1, 'WORLD')       # 第 1 行
+ssd1306.draw_screen()         # 刷新到屏幕
+```
+
+`add_text(x, page, s)`：`x` 是像素列（0-127，每字符 6px），`page` 是行（0-7），`s` 是字符串。
+
+显示变量：
+
+```python
+add_text(0, 0, 'X=%d' % value)
+ssd1306.draw_screen()
+```
+
+---
+
+## 9. OLED 绘图 API（gfx）
+
+`gfx` 模块提供 SSD1306 的完整绘图原语，坐标 x=0-127、y=0-63（左上角为原点）。所有绘图操作先写入内存缓冲区，最后调用 `gfx.show()` 刷新到屏幕。
+
+```python
+import gfx
+from microbit import Image
+```
+
+### 函数列表
+
+| 函数 | 说明 |
+|------|------|
+| `gfx.clear()` | 清屏（清空缓冲区） |
+| `gfx.show()` | 把缓冲区刷新到 OLED |
+| `gfx.pixel(x, y, v=1)` | 画点，v=1 点亮 / 0 熄灭 |
+| `gfx.get_pixel(x, y)` | 读取某点状态（0 或 1） |
+| `gfx.line(x0, y0, x1, y1, v=1)` | 画线（Bresenham 算法） |
+| `gfx.hline(x, y, w, v=1)` | 水平线 |
+| `gfx.vline(x, y, h, v=1)` | 垂直线 |
+| `gfx.rect(x, y, w, h, v=1)` | 矩形框（空心） |
+| `gfx.fill_rect(x, y, w, h, v=1)` | 填充矩形 |
+| `gfx.circle(cx, cy, r, v=1)` | 圆（空心，中点算法） |
+| `gfx.fill_circle(cx, cy, r, v=1)` | 填充圆 |
+| `gfx.invert()` | 整屏反色 |
+| `gfx.show_image(img, x, y, scale)` | 把 5×5 Image 放大显示 |
+| `gfx.progress(x, y, w, h, percent)` | 进度条（0-100） |
+| `gfx.bitmap(x, y, width, bits)` | 自定义位图（字节串） |
+
+### 基础绘图示例
+
+```python
+import gfx
+
+gfx.clear()
+gfx.rect(0, 0, 128, 64)          # 边框
+gfx.line(0, 0, 127, 63)          # 对角线
+gfx.circle(64, 32, 20)           # 圆
+gfx.fill_rect(10, 10, 30, 15)    # 实心矩形
+gfx.show()
+```
+
+### 放大显示 micro:bit 图案
+
+```python
+import gfx
+from microbit import Image
+
+gfx.clear()
+gfx.show_image(Image.HEART, 50, 20, 6)   # 心形放大 6 倍 = 30×30 像素
+gfx.show()
+```
+
+`show_image` 也接受字符串图案：
+
+```python
+gfx.show_image('10001/01010/00100/01010/10001', 50, 20, 4)
+```
+
+### 进度条
+
+```python
+import gfx
+
+gfx.clear()
+gfx.progress(10, 28, 108, 8, 75)   # 75% 进度条
+gfx.show()
+```
+
+### 与文字混用
+
+`gfx` 和 `small_text.add_text()` 共用同一块 framebuffer，可以混合绘图和文字：
+
+```python
+import gfx
+from small_text import add_text
+
+gfx.clear()
+gfx.rect(0, 0, 128, 64)
+add_text(6, 2, 'SENSOR OK')
+gfx.progress(10, 40, 108, 8, 60)
+gfx.show()
+```
+
+注意：`add_text()` 只写缓冲区不刷新，最后统一用 `gfx.show()` 或 `ssd1306.draw_screen()` 刷新。
+
+---
+
+## 10. machine 底层 API
+
+标准 MicroPython `machine` 模块可用：
+
+### GPIO
+
+```python
+from machine import Pin
+
+p = Pin(14, Pin.IN, Pin.PULL_UP)   # 输入带上拉
+print(p.value())                   # 读取
+
+p = Pin(0, Pin.OUT)                # 输出
+p.high()
+p.low()
+```
+
+### PWM
+
+```python
+from machine import Pin, PWM
+
+p = PWM(Pin(0))        # 蜂鸣器
+p.freq(440)            # 频率 Hz
+p.duty_u16(32768)      # 占空比 0-65535（32768 = 50%）
+p.duty_u16(0)          # 关闭
+```
+
+### ADC
+
+```python
+from machine import Pin, ADC
+
+Pin(20, Pin.OUT).high()     # 使能麦克风
+mic = ADC(Pin(5))
+v = mic.read_u16()          # 0-65535
+```
+
+### I2C（软件）
+
+```python
+from machine import SoftI2C, Pin
+
+# 外部 I2C（OLED）
+i2c = SoftI2C(scl=Pin(26), sda=Pin(32))
+
+# 内部 I2C（加速度计）
+i2c2 = SoftI2C(scl=Pin(8), sda=Pin(16), freq=100000)
+
+print(i2c.scan())
+i2c.writeto_mem(0x19, 0x20, bytes([0x87]))
+data = i2c.readfrom_mem(0x19, 0x28, 6)
+```
+
+### SPI（硬件 SPI0）
+
+SPI0 已启用，引脚固定在 nRF P0.13=SCK、P0.14=MISO、P0.15=MOSI（不能用其他引脚）。片选 CS 需自己用普通 Pin 控制。
+
+```python
+from machine import SPI, Pin
+
+spi = SPI(0)                                    # 默认 1MHz, mode 0 (极性0/相位0)
+spi = SPI(0, baudrate=4000000)                   # 4MHz
+spi = SPI(0, baudrate=1000000, polarity=1, phase=1)  # mode 3
+
+cs = Pin(16, Pin.OUT)                           # 自定义片选脚
+cs.high()                                       # 未选中
+
+cs.low()
+spi.write(b'\x01\x02\x03')                      # 发送（返回 None）
+data = spi.read(4)                              # 读 4 字节
+buf = bytearray(2)
+spi.write_readinto(b'\x00\x01', buf)             # 全双工：发 2 字节同时收到 buf
+cs.high()
+```
+
+SPI 对象方法：`init(...)` / `write(buf)` / `read(n)` / `readinto(buf)` / `write_readinto(out, in)` / `deinit()`，常量 `SPI.MSB` / `SPI.LSB`（位序）。
+
+这个 port 的 SPI 对象**没有** `freq()` 方法，波特率在构造或 `init()` 时设定。
+
+注意：SPI 的 SCK/MISO/MOSI 是 P0.13/14/15，不要和 OLED（P19/P20）、加速度计（P0.08/16）的 I2C 引脚混用。
+
+### 时间与系统
+
+```python
+import time, machine, os, gc
+
+time.sleep_ms(100)
+time.ticks_ms()
+machine.soft_reset()
+os.listdir()
+gc.mem_free()
+```
+
+---
+
+## 11. 示例代码
+
+### 示例 1：官方风格心形 + 文字循环
+
+```python
+# demo1.py — LED 心形 + OLED 文字
+from microbit import *
+
+import ssd1306
+from small_text import add_text
+add_text(0, 0, 'HELLO from')
+add_text(0, 1, 'micro:bit V2')
+ssd1306.draw_screen()
+
+while True:
+    display.show(Image.HEART)
+    sleep(1000)
+    display.scroll('Hi')
+```
+
+### 示例 2：按钮控制蜂鸣器
+
+```python
+# demo2.py — 按 A 键响，按 B 键停
+from microbit import *
+
+while True:
+    if button_a.was_pressed():
+        music.play('A', 300)
+        display.show(Image.HAPPY)
+    if button_b.was_pressed():
+        music.stop()
+        display.show(Image.SAD)
+    sleep(50)
+```
+
+### 示例 3：加速度计倾斜检测
+
+```python
+# demo3.py — 倾斜板子，OLED 显示方向和数值
+from microbit import *
+import ssd1306
+from small_text import add_text
+
+while True:
+    x, y, z = accelerometer.get_values()
+    for i in range(1024):
+        ssd1306.screen[i] = 0
+    if x > 300:
+        add_text(0, 0, 'TILT RIGHT')
+    elif x < -300:
+        add_text(0, 0, 'TILT LEFT')
+    elif y > 300:
+        add_text(0, 0, 'TILT DOWN')
+    elif y < -300:
+        add_text(0, 0, 'TILT UP')
+    else:
+        add_text(0, 0, 'LEVEL')
+    add_text(0, 2, 'X:%d Y:%d' % (x, y))
+    add_text(0, 3, 'Z:%d' % z)
+    ssd1306.draw_screen()
+    sleep(200)
+```
+
+### 示例 4：声控灯（麦克风）
+
+```python
+# demo4.py — 声音大时点亮 LED 矩阵
+from microbit import *
+
+microphone.calibrate()
+display.clear()
+
+while True:
+    level = microphone.level()
+    if level > 100:
+        display.show(Image.HAPPY)
+    else:
+        display.clear()
+    sleep(50)
+```
+
+### 示例 5：OLED 显示传感器数据
+
+```python
+# demo5.py — OLED 实时显示加速度和音量
+from microbit import *
+import ssd1306
+from small_text import add_text
+
+microphone.calibrate()
+
+while True:
+    x, y, z = accelerometer.get_values()
+    for i in range(1024):
+        ssd1306.screen[i] = 0
+    add_text(0, 0, 'ACC X:%d' % x)
+    add_text(0, 1, '    Y:%d' % y)
+    add_text(0, 2, '    Z:%d' % z)
+    add_text(0, 4, 'MIC:%d' % microphone.level())
+    ssd1306.draw_screen()
+    sleep(300)
+```
+
+### 示例 6：多行代码块（shell 里直接输入）
+
+```
+def flash(n):
+for i in range(n):
+display.show(Image.HEART)
+sleep(200)
+display.clear()
+sleep(200)
+<空行>
+flash(3)
+```
+
+### 示例 7：保存和复用代码
+
+```
+# 在 shell 里输入代码
+print('my first program')
+<空行>
+
+save(demo.py)      # 保存
+ls()               # 确认文件在
+cat(demo.py)       # 查看内容
+run(demo.py)       # 执行
+cls()              # 清屏+清空会话
+```
+
+### 示例 8：蜂鸣器音量渐变
+
+```python
+# demo8.py — 蜂鸣器占空比渐变
+from machine import Pin, PWM
+import time
+
+p = PWM(Pin(0))
+p.freq(880)
+for duty in range(0, 65536, 2048):
+    p.duty_u16(duty)
+    time.sleep_ms(50)
+for duty in range(65535, 0, -2048):
+    p.duty_u16(duty)
+    time.sleep_ms(50)
+p.duty_u16(0)
+```
+
+### 示例 9：OLED 综合绘图（边框 + 图形 + 放大图案 + 文字）
+
+```python
+# demo9.py — OLED 绘图综合演示
+import gfx
+from small_text import add_text
+from microbit import Image
+
+gfx.clear()
+gfx.rect(0, 0, 128, 64)                    # 外边框
+gfx.line(0, 0, 127, 63)                    # 对角线
+gfx.circle(100, 16, 12)                    # 右上角圆
+gfx.show_image(Image.HEART, 6, 14, 5)      # 放大的心形 (25×25)
+add_text(52, 2, 'GFX DEMO')                # 文字
+gfx.progress(52, 40, 70, 8, 60)            # 进度条
+gfx.show()
+```
+
+### 示例 10：传感器数据曲线
+
+```python
+# demo10.py — 用折线显示加速度 X 轴变化
+import gfx
+from microbit import accelerometer, sleep
+
+gfx.clear()
+gfx.rect(0, 0, 128, 64)
+
+while True:
+    x = accelerometer.get_x()
+    # 把 -1000~1000 映射到 y=4~60
+    y = 32 - x // 32
+    if y < 4:
+        y = 4
+    elif y > 60:
+        y = 60
+    # 整体左移一列，画最新点
+    buf = gfx.buf
+    for page in range(8):
+        base = page * 128
+        buf[base:base + 127] = buf[base + 1:base + 128]
+        buf[base + 127] = 0
+    gfx.pixel(127, y, 1)
+    gfx.show()
+    sleep(50)
+```
+
+---
+
+## 12. 故障排除
+
+### 键盘连不上
+
+- 确认键盘已按配对键进入广播（指示灯闪烁）
+- shell 每 3 秒自动重试，等几秒
+- 板子复位后键盘需要重新广播（BLE 键盘一次只连一个主机）
+
+### OLED 不显示
+
+- 检查 P19/P20 接线
+- 确认地址是 7 位 0x3C（8 位写地址 0x78）
+- 在 REPL 里测试：`import ssd1306; print(ssd1306.i2c.scan())`，应返回 `[60]`
+
+### 键盘输入报 invalid syntax
+
+- BLE 键盘快速输入长语句可能丢字符，改用 `recv()` 传文件后 `run()` 执行
+- 检查是否漏了括号/引号
+
+### run() 报 invalid syntax
+
+- 文件末尾不能有 `~EOF~`（新版 recv 已自动过滤；旧文件需重传或手动删）
+- `from microbit import *` 已在 run() 里特殊处理，无需担心
+
+### 程序跑起来后键盘没反应
+
+- `while True` 死循环会占用 shell，这是正常的
+- 按 **A 键复位**退出
+
+### LED 矩阵显示残影
+
+- 调用 `display.clear()` 会立即关闭所有行列
+- 新版固件已修复残留问题
+
+### 加速度计读数为 0
+
+- 内部 I2C 是 P0.08(SCL)/P0.16(SDA)，地址 0x19
+- 在 REPL 验证：`microbit.accelerometer.whoami()` 应返回 0x33
+
+### 麦克风没反应
+
+- 模块 import 时会自动拉高 RUN_MIC
+- 先调用 `microphone.calibrate()` 在安静环境校准
+- 再调用 `microphone.level()` 看数值变化
+
+### 串口无响应
+
+- 检查是否串口工具占用了 COM5
+- shell 运行时 REPL 被占用，需按 A 键复位进 REPL
+
+### 按键提示 "link lost"
+
+- 新版固件已修复（bytearray 成员测试的兼容性问题），正常按键不会再出现
+- 若键盘真的断开，会显示 `keyboard disconnected`，按配对键后自动重连
+
+### 传中文注释的 .py 失败
+
+- 新版 `send_file.py` 已支持 UTF-8 中文（分批发送），直接用最新版脚本重传即可
+- 传完电脑端应显示 `RESULT: board confirmed RECV_OK ...`
+
+### edit() 打开大文件报 memory allocation
+
+- 新版已改为逐行读取，最多 300 行；超过会提示 `File too large`
+- 更大的文件建议拆分成多个小文件
+
+---
+
+## 13. 重新编译固件
+
+源码位置：`c:\Users\l\CodeBuddy\20261122143653\microbit_port\shell\`
+
+主要文件：
+
+| 文件 | 说明 |
+|------|------|
+| `main.py` | 启动器（A 键逃生舱） |
+| `shell_main.py` | shell 主体（编辑器、命令） |
+| `hid_host.py` | BLE HID 键盘驱动 |
+| `ssd1306.py` | OLED 驱动 |
+| `small_text.py` | 5×7 字体 |
+| `microbit.py` | micro:bit 兼容层 |
+| `gfx.py` | OLED 绘图 API |
+| `nus.py` | 手机串口 BLE NUS |
+| `ed.py` | 全屏文件编辑器（vi 风格） |
+| `send_file.py` | 电脑端传文件脚本 |
+
+C 层改动在 `.tools/micropython-src/ports/nrf/`：`drivers/bluetooth/ble_drv.c`（GAP 断连重广播）、`modules/ubluepy/ubluepy_peripheral.c`、`modules/ble/modble.c`、`modules/board/modnusrepl.c`（NUS REPL / 断线自动退出兜底）。改 C 代码必须重新编译固件；改 `microbit_port/shell/*.py` 同样要重编译（Python 是冻结进固件的）。
+
+编译命令（Git Bash，MSYS2 UCRT64 工具链）：
+
+```bash
+cd /c/Users/l/CodeBuddy/20261122143653/.tools/micropython-src/ports/nrf
+export PATH=/c/msys64/ucrt64/bin:/c/msys64/usr/bin:$PATH
+make BOARD=MICROBIT_V2 SD=s140 clean
+make BOARD=MICROBIT_V2 SD=s140 -j4
+```
+
+- **必须 `make clean` 全量重建**：现有 `.o` 可能由旧版 GCC（LTO 14.0）生成，当前工具链是 16.2.0，增量链接会报 `bytecode stream ... generated with LTO version 14.0 instead of the expected 16.0`。
+- `PATH` 里 `/c/msys64/usr/bin` 要在原有 `$PATH` 之前，否则 `python3` 会指向 WindowsApps 的 stub（exit 49）；不要混用 `.tools/bin`（GCC 14.2.1）。
+
+合并 S140 + 应用为可直接刷入的整包 hex（回到工作区根目录执行）：
+
+```bash
+cd /c/Users/l/CodeBuddy/20261122143653
+python3 microbit_port/merge_hex.py \
+  .tools/micropython-src/ports/nrf/drivers/bluetooth/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex \
+  .tools/micropython-src/ports/nrf/build-MICROBIT_V2-s140/firmware.hex \
+  microbit_port/microbit_v2_ble_hid_shell.hex
+```
+
+输出应显示 `No address overlap - OK`。当前基准（`text 285484`）：应用 `0x027000 - 0x06CBF3`（285,684 字节），合并后 hex 1,213,536 字节，SHA-256 `5ecfb073b196410647f0003acdd81e3f79e78a198d3082f1e09697bea58cc9d4`。
+
+刷机：把生成的 hex 复制为板子 DAPLink U 盘根目录下的 `MICROBIT.hex`（盘符通常是 `D:` 或 `E:`，本次实测为 `E:`）：
+
+```bash
+cp microbit_port/microbit_v2_ble_hid_shell.hex /e/MICROBIT.hex
+```
+
+DAPLink 会消费 hex 并重新挂载；出现 `ASSERT.TXT`（`circ_buf.c:169`）是接口芯片的已知断言，只要 hex 被消费、没有 `FAIL.TXT` 就代表刷写成功，删掉 `ASSERT.TXT` 即可。
+
+---
+
+## 附：完整外设清单
+
+| 外设 | 连接方式 | 状态 |
+|------|---------|------|
+| OLED 128×64 | P19/P20 I2C 0x3C | ✓ 已验证 |
+| BLE HID 键盘 | S140 GATT HID | ✓ 已验证（HB168） |
+| 触摸板鼠标 | HID handle 0x34 | ✓ 已验证（绘图/缩放） |
+| 5×5 LED 矩阵 | GPIO 行列扫描 | ✓ 已验证 |
+| 按钮 A/B | P0.14 / P0.23 | ✓ 已验证 |
+| 蜂鸣器 | P0.00 PWM | ✓ 已验证 |
+| 加速度计 LSM303AGR | 内部 I2C 0x19 | ✓ 已验证 |
+| 磁力计 LSM303AGR | 内部 I2C 0x1E | ✓ 已验证 |
+| 内部温度 | nRF TEMP | ✓ 已验证 |
+| 麦克风 MEMS | P0.05 ADC + P0.20 使能 | ✓ 已验证 |
+| 手机串口 NUS | BLE GATT 6e400001 | ✓ 已验证（手机收发、断连重广播、手机传 py、手机 REPL） |
+| SPI0 | P0.13/14/15 | ✓ 已验证 |
+| OLED 绘图 gfx | framebuffer 绘图 API | ✓ 已验证 |
+
+---
+
+## 14. SVC 调用审计工具
+
+`svc_audit.py` 解析 Nordic S140 头文件里的 SVC 编号映射（`SVCALL` + 枚举），反汇编固件 ELF 提取所有 `svc #N` 指令，join 后输出"应用调用了哪些 SoftDevice 服务、在什么地址"。用于审计是否用到未文档化的 SVC：
+
+```bash
+/c/msys64/usr/bin/python3 /c/Users/l/CodeBuddy/20261122143653/microbit_port/svc_audit.py
+```
+
+当前结果：头文件 136 个 SVC 函数，固件 41 处 svc 指令，**全部映射到文档化函数**。也可传入自定义 ELF/头文件路径作为参数。
+
+---
+
+文档生成日期：2026-11-27（含三轮审查修复问题 22-29 的同步更新）
+最后更新：2026-12-08（第七次：问题 57 终端拆出 3 行消息栏、代码结果留 shell；固件未改；见 7.11.5）
+固件版本：microbit_v2_ble_hid_shell.hex（SHA-256 `5ecfb073b196410647f0003acdd81e3f79e78a198d3082f1e09697bea58cc9d4`，本轮未改）
+App 版本：nus-app-apk/app-debug.apk（4,123,162 字节，SHA-256 `e389dd59948a173e889364e52962bf6ff5accc1e31f04335b80f3cac6b438e9d`，commit `de10e91`，Actions run `47953060046`）
+
+</script>
 
 <script>
 const SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
@@ -222,7 +1529,7 @@ $('cmd').addEventListener('focus', () => {
 // message bar, everything else (print() output, tracebacks) to the shell.
 // An idle flush shows the trailing ">>> " prompt, which has no newline.
 // ackBuffer in onNotify still receives the RAW string, so waitAck() is intact.
-const BOARD_MSG = /^(READY |RECV_OK |REPL OFF|TIMEOUT |ERR )/;
+const BOARD_MSG = /^(READY |RECV_OK |REPL OFF|TIMEOUT |ERR |NUS REPL )/;
 const REPL_PROMPT = /^(>>> |\.\.\. )/;
 let boardPending = '', boardTimer = null;
 
@@ -380,7 +1687,8 @@ function printHelp() {
       '「停止」：发送 Ctrl-C 中断运行中的代码；空闲时只刷新 REPL 提示符。\n' +
       '运行后停留在 REPL；切后台 / 退出程序 / 断开会自动退出 REPL。\n' +
       '底部「传输」把 .py 存进板子 flash（需先退出 REPL）。\n' +
-      '下方三行消息栏只显示连接/协议/文件等状态，代码结果留在上方。\n');
+      '下方三行消息栏只显示连接/协议/文件等状态，代码结果留在上方。\n' +
+      '点工具条「说明」可查看完整《使用说明》。\n');
 }
 
 const LOCAL_CMDS = ['help', 'connect', 'disconnect', 'repl', 'exit', 'quit', 'ls', 'clear'];
@@ -680,6 +1988,52 @@ try {
     log('【需要 HTTPS】Web Bluetooth 要求 HTTPS 或 localhost。\n\n');
   }
 })();
+
+// ---- built-in usage manual (whole 使用说明.md, embedded at build time) ----
+// Light Markdown cleanup for a plain, readable, XSS-free text view.
+function plainDoc(md) {
+  return md.replace(/\r\n?/g, '\n')
+    .replace(/^```[^\n]*$/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^(#{1,6})\s+/gm, (m, h) => '  '.repeat(h.length - 1) + '■ ');
+}
+let docReady = false;
+function buildDoc() {
+  if (docReady) return;
+  const lines = plainDoc($('docText').textContent).split('\n');
+  const frag = document.createDocumentFragment();
+  const sel = $('docselect');
+  lines.forEach((line, i) => {
+    const d = document.createElement('div');
+    d.textContent = line || ' ';
+    if (/^\s*■ /.test(line)) {
+      d.className = 'doc-h';
+      d.id = 'doc-' + i;
+      const o = document.createElement('option');
+      o.value = d.id;
+      o.textContent = line.trim().slice(0, 48);
+      sel.appendChild(o);
+    }
+    frag.appendChild(d);
+  });
+  $('docbody').appendChild(frag);
+  docReady = true;
+}
+function openDoc() {
+  buildDoc();
+  $('doc').classList.add('open');
+  $('docbody').scrollTop = 0;
+  $('docselect').value = '';
+}
+function closeDoc() { $('doc').classList.remove('open'); }
+$('btnDoc').onclick = openDoc;
+$('btnDocClose').onclick = closeDoc;
+$('docselect').onchange = e => {
+  const el = e.target.value && $(e.target.value);
+  if (el) el.scrollIntoView({ block: 'start' });
+};
 
 renderUI();
 fitViewport();
