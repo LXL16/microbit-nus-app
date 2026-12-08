@@ -1456,6 +1456,7 @@ let device, rxChar, txChar, connected = false, replMode = false, uploading = fal
 let bleAvailable = true, statusOverride = null;
 let ackWaiter = null, ackBuffer = '';
 let replExitSent = false, pageLeaving = false, composing = false, running = false;
+let stopping = false, controlEcho = false, controlEchoTimer = null;
 const $ = id => document.getElementById(id);
 const termout = $('termout'), msgEl = $('msg');
 
@@ -1497,7 +1498,7 @@ function renderUI() {
   $('cmd').placeholder = replMode
     ? 'Python 代码；点「运行」或 Ctrl+Enter 执行（结果需 print）'
     : '输入 Python 代码，或输入 help / repl 等命令';
-  $('btnRun').disabled = !connected || running || uploading;
+  $('btnRun').disabled = !connected || running || uploading || stopping;
   $('btnStop').disabled = !connected || !replMode;
   $('btnOpen').disabled = false;
   $('btnSave').disabled = false;
@@ -1533,9 +1534,27 @@ const BOARD_MSG = /^(READY |RECV_OK |REPL OFF|TIMEOUT |ERR |NUS REPL )/;
 const REPL_PROMPT = /^(>>> |\.\.\. )/;
 let boardPending = '', boardTimer = null;
 
+// A firmware control line (repl_off / ~RUN~) can make the friendly REPL echo
+// the statement's value ("True"/"False"). That echo is a status message, not
+// program output, but it is byte-for-byte identical to print(True). Only move
+// it while the control handshake is open; once RECV_OK / REPL OFF arrives the
+// window closes, so user code output is never touched.
+const CTRL_ECHO = /^(True|False)$/;
+function beginControlEcho() {
+  controlEcho = true;
+  clearTimeout(controlEchoTimer);
+  controlEchoTimer = setTimeout(() => { controlEcho = false; }, 5000);
+}
+function endControlEcho() {
+  controlEcho = false;
+  clearTimeout(controlEchoTimer);
+}
 function emitBoardLine(line) {
   const bare = line.replace(/\r?\n$/, '');
-  (BOARD_MSG.test(bare) || REPL_PROMPT.test(bare) ? log : out)(line);
+  const isMsg = BOARD_MSG.test(bare) || REPL_PROMPT.test(bare)
+             || (controlEcho && CTRL_ECHO.test(bare));
+  if (/^(REPL OFF|RECV_OK)/.test(bare)) endControlEcho();
+  (isMsg ? log : out)(line);
 }
 function routeBoard(s) {
   boardPending += s;
@@ -1623,6 +1642,7 @@ async function leaveReplBestEffort(quiet) {
   replExitSent = true;
   try {
     if (!quiet) log('\n[自动退出 REPL]\n');
+    beginControlEcho();
     await writeNUS('import nus; nus.repl_off()\n');
   } catch (e) { /* best effort: the link may already be gone */ }
   replMode = false;
@@ -1640,6 +1660,7 @@ async function doDisconnect() {
 }
 function onDisconnected() {
   connected = false; replMode = false; replExitSent = false; pageLeaving = false;
+  endControlEcho();
   renderUI();
   log('\n[断开]\n');
 }
@@ -1658,6 +1679,7 @@ async function exitRepl() {
   // Log BEFORE sending: the REPL echoes the command while it is still being
   // written, so logging afterwards injects this label into the echo.
   log('[退出 REPL]\n');
+  beginControlEcho();
   await writeNUS('import nus; nus.repl_off()\n');
   replMode = false; replExitSent = false;
   renderUI();
@@ -1713,6 +1735,7 @@ const MAX_CODE_BYTES = 8192;
 // while in REPL; R10 keeps us in REPL after a run, so leave it first.
 async function runCode(text) {
   if (running) { log('正在运行，请先点「停止」或等待完成。\n'); return; }
+  if (stopping) { log('正在停止上一段程序，请稍候。\n'); return; }
   if (!connected) { log('未连接。先点「连接」。\n'); return; }
   const nbytes = enc.encode(text).length;
   if (nbytes > MAX_CODE_BYTES) {
@@ -1722,13 +1745,21 @@ async function runCode(text) {
   running = true; renderUI();
   try {
     if (replMode) {
+      // Leaving REPL must be confirmed. If the board is still busy (e.g. an
+      // infinite loop was just interrupted), ~RUN~ would land in the REPL RX
+      // ring where nobody polls _pending_run, and every following write fails.
       ackBuffer = '';
+      beginControlEcho();
       await writeNUS('import nus; nus.repl_off()\n');
-      await waitAck(3000);           // "REPL OFF - back to shell (OLED)"
-      replMode = false; renderUI();
+      const left = await waitAck(3000);
+      if (!left || left.indexOf('REPL OFF') < 0) {
+        throw new Error('板子未确认退出 REPL，请点「断开」再重新连接后重试');
+      }
+      replMode = false; replExitSent = false; renderUI();
       log('[已退出 REPL，准备运行]\n');
     }
     ackBuffer = '';
+    beginControlEcho();     // closes on RECV_OK, before user code output
     await writeNUS('~RUN~');
     const ready = await waitAck(6000);
     if (!ready || ready.indexOf('READY') < 0) throw new Error('板子未就绪: ' + (ready || '超时'));
@@ -1748,7 +1779,11 @@ async function runCode(text) {
     log('[运行中：结果需显式 print，输出回传本终端]\n');
   } catch (e) {
     log('\n[运行失败: ' + e.message + ']\n');
+    if (/writing characteristic|status \d+/i.test(e.message)) {
+      log('  链路写入失败，请点「断开」→ 重新扫描连接后再运行。\n');
+    }
   } finally {
+    endControlEcho();
     running = false; renderUI();
   }
 }
@@ -1823,8 +1858,37 @@ function saveCodeFile() {
 
 async function stopCode() {
   if (!connected) { log('未连接。\n'); return; }
-  try { await writeNUS('\x03'); log('[已发送停止 Ctrl-C]\n'); }
-  catch (e) { log('[停止失败: ' + e.message + ']\n'); }
+  if (stopping) return;
+  stopping = true; renderUI();
+  try {
+    await writeNUS('\x03');
+    log('[已发送停止 Ctrl-C]\n');
+    // Let the board raise KeyboardInterrupt, print the traceback and flush it
+    // before another command; GATT writes are serialized and a write that
+    // lands while the board is still winding down fails with status 201.
+    await new Promise(r => setTimeout(r, 600));
+    if (!connected) { log('[链路已断开，请重新扫描连接]\n'); return; }
+    if (replMode) {
+      // Pull the board back to the shell main loop. That loop polls the
+      // advertising-restart flag, so a later disconnect still leaves the
+      // board discoverable instead of requiring a hardware reset.
+      ackBuffer = '';
+      beginControlEcho();
+      await writeNUS('import nus; nus.repl_off()\n');
+      const left = await waitAck(2500);
+      if (left && left.indexOf('REPL OFF') >= 0) {
+        replMode = false; replExitSent = false;
+        log('[已回到 shell，可直接再运行]\n');
+      } else {
+        log('[板子未确认回到 shell，请点「断开」再重新连接]\n');
+      }
+    }
+  } catch (e) {
+    log('[停止失败: ' + e.message + ']\n');
+  } finally {
+    endControlEcho();
+    stopping = false; renderUI();
+  }
 }
 $('btnOpen').onclick = () => {
   // Reset first: re-picking the SAME file does not fire 'change' while value
