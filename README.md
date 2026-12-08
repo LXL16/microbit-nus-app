@@ -4,10 +4,10 @@
 
 ## 当前 APK（2026-12-08）
 
-- **本地文件**：`../nus-app-apk/app-debug.apk`（4,152,330 字节，SHA-256 `7cd706ba20cbacc910f210148615fe069e4aace821590d1038d7ec4701a33f30`），直接拷到手机安装
-- **源码**：本仓库 commit `2666e71`（工具条第 5 个「说明」按钮打开内嵌整份《使用说明》；`NUS REPL ON` 归位消息栏；固件未改）
+- **本地文件**：`../nus-app-apk/app-debug.apk`（4,153,365 字节，SHA-256 `e3f4b5fe48d2869ce7d389e9c8be3a33420052b266f8c598adfe7b6fa5d05430`），直接拷到手机安装
+- **源码**：本仓库 commit `790d3ea`（停止无限循环后不再丢链路、REPL 控制回显归位消息栏；配套固件已同步重刷）
 - **云端仓库**：https://github.com/LXL16/microbit-nus-app
-- **构建**：GitHub Actions run `47956837077`（`conclusion=success`，artifact `16122355326`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
+- **构建**：GitHub Actions run `47962964977`（`conclusion=success`，artifact `16124049175`）；仓库 → Actions → 最新成功运行 → Artifacts → `microbit-nus-apk`（zip，解压得 `app-debug.apk`）
 
 APK 已验证包含蓝牙权限（BLUETOOTH_SCAN / CONNECT / ADVERTISE）、`WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）、`android:windowSoftInputMode="adjustResize"`（二进制 AXML 值 `0x10`）。包内 `assets/public/index.html` 含 `btnOpen/btnSave/btnRun/btnStop/btnDoc`、`#termout`/`#msg` 双通道、`routeBoard()` 按行分流（含 `NUS REPL `）、裸提示符保留、`ackBuffer += s` 原样累积、`#doc`/`#docbody`/`#docselect` 说明面板与 `docText` 内嵌整份使用说明（1272 行 / 约 59 KB）、`window.NUSSave.save`、`data:` URL 兜底、`openfile.value` 两处清空、`rows="20"`、`~RUN~`、`MAX_CODE_BYTES`、等分布局 CSS 与 `/flash/_r.py` 说明；`classes.dex` 内含 `NUSSave` / `MainActivity` / `MediaStore` / `writeToDownloads` / `setDownloadListener` / `reportSave` 与 Toast 文案；`ble-adapter.js` 与本地源码归一化换行后完全一致。
 
@@ -75,6 +75,7 @@ App 不绑定设备：任意 micro:bit V2 / nRF52833 板子刷同一份固件即
 - UUID：NUS 服务 `6e400001`，RX `6e400002`，TX `6e400003`
 - 状态栏避让：`viewport-fit=cover` + `env(safe-area-inset-top)`；键盘避让：`visualViewport` + `adjustResize`
 - APP 是 debug 签名，适合自用；上架应用商店需改签名
+- **配套固件（2026-12-08 已重刷）**：`microbit_port/microbit_v2_ble_hid_shell.hex`，1,213,604 字节，SHA-256 `0fac8684f47bc8552ea6ce6d573b41fe7b14af662c2f40393a902ea1736d647b`，`text 285512`。消除 REPL 控制行回显、Ctrl-C 加 `nlr_top` 保护；本 APK 需与该固件配套。
 
 **App 内置《使用说明》**：`www/index.html` 的 `<script type="text/plain" id="docText">` 是构建时把 `../microbit_port/使用说明.md` **全文内嵌**的快照（该文档不在本仓库，CI 取不到，只能本地生成后再编译）。面板用 `plainDoc()` 做轻量 Markdown 清理（去粗体/行内代码/链接语法/代码围栏，标题转 `■ ` 层级），逐行 `textContent` 渲染无 XSS 风险，顶部下拉目录按标题生成并用 `scrollIntoView` 跳转。文档更新后需重新注入再推送编译：
 
@@ -100,4 +101,4 @@ PY
 - **扫不到板子**：手机蓝牙和定位都要开；板子要在 shell 模式广播中；断开后固件会自动重启广播；确认周围只有一块板子上电。旧版在 REPL 空闲时点「停止」会因未捕获的 KeyboardInterrupt 卡死主循环、关掉广播；当前固件已修复（空闲时只刷新提示符）。
 - **连上但没数据**：确认 APP 有蓝牙权限（设置 → 应用 → 权限）
 - **进 REPL 后退出 App，板子键盘 / OLED 无反应**：当前固件已内置断线兜底，等几秒应自动恢复；若仍异常按板子复位键
-- **点「保存」后没有 Toast / 下载目录找不到 .py**：`02102a5` 版 JS 桥接路径漏调 Toast（文件其实已保存），本版已修，成功时弹「已保存 xxx.py 到下载目录」、失败弹「保存失败: ERR: ...」，消息栏也打印文件名和字节数。若仍没有文件：先看消息栏是否报 `[保存失败: ERR: ...]`；确认装的是本版 APK（4,152,330 字节）；同名文件会存为 `xxx (1).py`。更早的纯前端 APK 的 `a[download]` + Blob 在 WebView 里被静默忽略，属已修复问题。
+- **点「保存」后没有 Toast / 下载目录找不到 .py**：`02102a5` 版 JS 桥接路径漏调 Toast（文件其实已保存），本版已修，成功时弹「已保存 xxx.py 到下载目录」、失败弹「保存失败: ERR: ...」，消息栏也打印文件名和字节数。若仍没有文件：先看消息栏是否报 `[保存失败: ERR: ...]`；确认装的是本版 APK（4,153,365 字节）；同名文件会存为 `xxx (1).py`。更早的纯前端 APK 的 `a[download]` + Blob 在 WebView 里被静默忽略，属已修复问题。
