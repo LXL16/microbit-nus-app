@@ -35,10 +35,20 @@
      same padding + border box: flex adds those to #term's base size, so an
      unboxed #editor would end up ~17px shorter than #term. The border lives
      on #editor (not #cmd) so the two panes look like one matched pair. */
-  #term { flex:1 1 0; min-height:0; margin:0 10px 6px; overflow-y:auto;
+  #term { flex:1 1 0; min-height:0; margin:0 10px 6px; overflow:hidden;
           padding:8px 10px; border:1px solid var(--border); border-radius:5px;
           white-space:pre-wrap; word-break:break-all; line-height:1.4;
-          -webkit-overflow-scrolling:touch; }
+          display:flex; flex-direction:column; }
+  /* Code results above, a 3-line message bar below. Both live INSIDE #term,
+     so the #editor/#term box model (and the exact 50/50 split) is unchanged. */
+  #termout { flex:1 1 0; min-height:0; overflow-y:auto;
+             white-space:pre-wrap; word-break:break-all; line-height:1.4;
+             -webkit-overflow-scrolling:touch; }
+  #msg { flex:none; height:4.8em; margin-top:6px; padding-top:5px;
+         border-top:1px solid var(--border); overflow-y:auto;
+         font-size:11px; line-height:1.4; color:var(--dim);
+         white-space:pre-wrap; word-break:break-all;
+         -webkit-overflow-scrolling:touch; }
   /* Editor + action buttons sit directly under the title. The IME may cover
      the bottom bars, but it can never cover the editor or its buttons. */
   #tools { flex:none; display:flex; gap:6px; padding:5px 10px;
@@ -106,11 +116,10 @@
     <input type="file" id="openfile" accept=".py,.txt" hidden>
   </div>
 
-  <div id="term">micro:bit V2 NUS Shell
-输入 help 查看命令；点「运行」把代码发到板子执行（结果需显式 print）。
-「打开 .py」可载入手机文件编辑；「保存」把当前代码存回手机；底部固定区域用于传输 .py 文件。
-
-</div>
+  <div id="term">
+    <div id="termout"></div>
+    <div id="msg">就绪 · 代码输出在上方，状态与提示显示在这里（help 查看命令）</div>
+  </div>
 
   <div id="filebar">
     <div class="frow">
@@ -141,9 +150,21 @@ let bleAvailable = true, statusOverride = null;
 let ackWaiter = null, ackBuffer = '';
 let replExitSent = false, pageLeaving = false, composing = false, running = false;
 const $ = id => document.getElementById(id);
-const term = $('term');
+const termout = $('termout'), msgEl = $('msg');
 
-function log(s) { term.textContent += s; term.scrollTop = term.scrollHeight; }
+// Two output channels: #termout holds code execution results, #msg holds
+// status/protocol messages. Front-end status lines keep calling log() and
+// therefore land in the 3-line message bar; out() writes to the shell.
+function out(s) {
+  termout.textContent += s;
+  termout.scrollTop = termout.scrollHeight;
+}
+function log(s) {
+  msgEl.textContent += s;
+  const lines = msgEl.textContent.split('\n');
+  if (lines.length > 40) msgEl.textContent = lines.slice(-40).join('\n');
+  msgEl.scrollTop = msgEl.scrollHeight;
+}
 function setPrompt() {
   $('prompt').textContent = !connected ? '> ' : (replMode ? '>>> ' : 'microbit> ');
 }
@@ -185,7 +206,7 @@ function fitViewport() {
   if (!vv) { appEl.style.top = '0px'; appEl.style.height = '100%'; return; }
   appEl.style.top = (vv.offsetTop || 0) + 'px';
   appEl.style.height = vv.height + 'px';
-  term.scrollTop = term.scrollHeight;
+  termout.scrollTop = termout.scrollHeight;
 }
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', fitViewport);
@@ -197,11 +218,43 @@ $('cmd').addEventListener('focus', () => {
   setTimeout(fitViewport, 350);
 });
 
+// Board traffic is split by line: protocol ACKs and REPL prompts go to the
+// message bar, everything else (print() output, tracebacks) to the shell.
+// An idle flush shows the trailing ">>> " prompt, which has no newline.
+// ackBuffer in onNotify still receives the RAW string, so waitAck() is intact.
+const BOARD_MSG = /^(READY |RECV_OK |REPL OFF|TIMEOUT |ERR )/;
+const REPL_PROMPT = /^(>>> |\.\.\. )/;
+let boardPending = '', boardTimer = null;
+
+function emitBoardLine(line) {
+  const bare = line.replace(/\r?\n$/, '');
+  (BOARD_MSG.test(bare) || REPL_PROMPT.test(bare) ? log : out)(line);
+}
+function routeBoard(s) {
+  boardPending += s;
+  let i;
+  while ((i = boardPending.indexOf('\n')) >= 0) {
+    const line = boardPending.slice(0, i + 1);
+    boardPending = boardPending.slice(i + 1);
+    emitBoardLine(line);
+  }
+  clearTimeout(boardTimer);
+  boardTimer = setTimeout(() => {
+    if (!boardPending) return;
+    // A bare ">>> " / "... " prompt has no newline: keep it in the buffer so
+    // a late command echo still forms ">>> code\n" and goes to the message bar.
+    // Flushing it alone would leave the echo without its prefix in the shell.
+    if (REPL_PROMPT.test(boardPending)) return;
+    const tail = boardPending;
+    boardPending = '';
+    emitBoardLine(tail);
+  }, 120);
+}
 function onNotify(event) {
   const v = event.target.value;
   const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
   const s = dec.decode(bytes);
-  log(s);
+  routeBoard(s);
   ackBuffer += s;
   if (ackBuffer.length > 500) ackBuffer = ackBuffer.slice(-300);
   if (ackWaiter && /(RECV_OK|ERR |TIMEOUT|READY|REPL OFF)/.test(ackBuffer)) {
@@ -316,17 +369,18 @@ $('btnConn').onclick = () => connected ? doDisconnect() : doConnect();
 $('btnRepl').onclick = () => replMode ? exitRepl() : enterRepl();
 
 function printHelp() {
-  log('本地命令（单行且是命令时才生效）：\n' +
+  out('本地命令（单行且是命令时才生效）：\n' +
       '  help / connect / disconnect / repl / exit / ls / clear\n' +
       '编辑区：直接输入多行 Python，或点「打开 .py」载入手机文件编辑。\n' +
       '「保存」：写入手机「下载」目录（沿用打开的文件名，不写板子、不需蓝牙）。\n' +
-      '「运行」：整段代码发到板子，自动执行，输出回传本终端。\n' +
+      '「运行」：整段代码发到板子，自动执行，输出回传上方代码区。\n' +
       '  · 结果必须显式 print（exec 不回显表达式值）\n' +
       '  · 代码上限 8KB；板子临时文件 /flash/_r.py（flash 文件系统，每次覆盖）\n' +
       '  · Ctrl+Enter = 运行；Ctrl+↑/↓ = 翻历史；普通回车 = 换行\n' +
       '「停止」：发送 Ctrl-C 中断运行中的代码；空闲时只刷新 REPL 提示符。\n' +
       '运行后停留在 REPL；切后台 / 退出程序 / 断开会自动退出 REPL。\n' +
-      '底部「传输」把 .py 存进板子 flash（需先退出 REPL）。\n');
+      '底部「传输」把 .py 存进板子 flash（需先退出 REPL）。\n' +
+      '下方三行消息栏只显示连接/协议/文件等状态，代码结果留在上方。\n');
 }
 
 const LOCAL_CMDS = ['help', 'connect', 'disconnect', 'repl', 'exit', 'quit', 'ls', 'clear'];
@@ -338,7 +392,7 @@ async function runLocalCommand(c) {
     case 'repl': await enterRepl(); break;
     case 'exit': case 'quit': await exitRepl(); break;
     case 'ls': await listFiles(); break;
-    case 'clear': term.textContent = ''; break;
+    case 'clear': termout.textContent = ''; msgEl.textContent = ''; break;
   }
 }
 
