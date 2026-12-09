@@ -176,13 +176,15 @@
 
 基于标准 MicroPython nRF port（nRF52833 + S140 7.3.0）的定制固件，提供 BLE 键盘输入、OLED 显示、5×5 LED 矩阵、蜂鸣器、加速度计、麦克风等完整功能，并附带一个接近官方 micro:bit 的 Python 兼容层。
 
-**当前版本（2026-12-08 第七次更新）**
+**当前版本（2026-12-08 第十一次更新）**
 
-- 固件：`microbit_port/microbit_v2_ble_hid_shell.hex`（已刷入板子，含 BLE 断线自动退出 REPL 兜底、Stop/Ctrl-C 安全修复、`~RUN~` 运行流程与 `/flash/_r.py` 显式路径；1,213,536 字节，SHA-256 `5ecfb073b196410647f0003acdd81e3f79e78a198d3082f1e09697bea58cc9d4`；本轮未改）
-- 手机 App：`nus-app-apk/app-debug.apk`（4,123,162 字节，终端拆出 3 行消息栏、代码结果留在 shell；SHA-256 `e389dd59948a173e889364e52962bf6ff5accc1e31f04335b80f3cac6b438e9d`；源码 commit `de10e91`，Actions run `47953060046`）
+- 固件：`microbit_port/microbit_v2_ble_hid_shell.hex`（已刷入板子，含 BLE 断线自动退出 REPL 兜底、Stop/Ctrl-C 安全修复、`~RUN~` 运行流程、`/flash/_r.py` 显式路径，以及**无屏 headless 模式**；1,216,500 字节，SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`；本轮已重编译重刷）
+- 手机 App：`nus-app-apk/app-debug.apk`（4,153,234 字节，工具条加「说明」按钮内嵌整份《使用说明》+ `NUS REPL ON` 归位消息栏；SHA-256 `282baf4e771961bc5fdaecba34ca95033b3bdb6ccfdcbd294eb6943c26ff993c`；源码 commit `7770eea`，Actions run `47965378969`）
 - 恢复固件：`microbit_port/RECOVERY_official_v2_firmware.hex`（官方原版，可随时刷回）
 
-> **稳定恢复版（2026-12-07）**：`microbit_port/RECOVERY_STABLE_20261207/` 是更早一轮实机验证稳定后冻结的**上一版**快照，包含固件 `FIRMWARE.hex`、配套 `APP.apk`、冻结 Python 源码、改动过的 C 源码、校验清单与恢复步骤。注意：当前板子与 APK 已是上面列出的新版本，恢复包里的固件/APK 是旧版；需要回滚时按该目录的 `RESTORE.md` 操作。与官方原版恢复固件的区别也见 `RESTORE.md`。
+> **已冻结稳定版（2026-12-08，用户实机验收通过）**：`microbit_port/STABLE_20261208/` 是上一轮冻结的完整快照（开发板端固件 `FIRMWARE.hex` + 手机端 `APP.apk` + 全部冻结 Python / 改动 C 源码 + 校验清单 + `RESTORE.md`）。**当前板子上的固件比它多了无屏 headless 支持（`screen.py`），尚未重新冻结**；需要回滚到问题 61 已验收的那一版时按该目录 `RESTORE.md` 操作。App 与稳定包里的 APK 相同。
+>
+> **更早的稳定恢复版（2026-12-07）**：`microbit_port/RECOVERY_STABLE_20261207/` 是上一轮实机验证稳定后冻结的旧快照（旧 UI、旧固件）。与官方原版恢复固件的区别见其 `RESTORE.md`。三者用途不同，都保留、不要互相覆盖。
 
 新版本相对恢复包的变化、连接范围与验收状态见 **7.11.5**。
 
@@ -199,8 +201,9 @@
    - [全屏文件编辑器 edit()](#全屏文件编辑器-edit)
 6. [电脑传文件](#6-电脑传文件)
 7. [microbit 兼容模块 API](#7-microbit-兼容模块-api)
+   - [7.1.1 screen（显示抽象层，含无屏模式）](#711-screen显示抽象层含无屏模式)
    - [7.11.5 当前版本变化与验收状态](#7115-当前版本变化与验收状态)
-8. [OLED 直接控制](#8-oled-直接控制)
+8. [屏幕直接控制（screen 抽象层）](#8-屏幕直接控制screen-抽象层)
 9. [OLED 绘图 API（gfx）](#9-oled-绘图-apigfx)
 10. [machine 底层 API](#10-machine-底层-api)
 11. [示例代码](#11-示例代码)
@@ -214,16 +217,18 @@
 
 ### 开机
 
-- 板子接通电源后**自动进入 shell**，OLED 显示 `BLE OLED shell` → `scanning keyboard...`
-- 连接键盘后显示 `keyboard connected`，之后用 BLE 键盘输入命令
+固件先启动 BLE SoftDevice 和 NUS 服务（`microbit` 广播），再检测屏幕、按检测结果决定是否扫键盘。因此**无论有没有接屏幕，手机都能扫到并连接板子**。
 
-### 连接 BLE 键盘
+- **接了 SSD1306 OLED（P19/P20，地址 0x3C）**：自动进入 shell，OLED 依次显示 `NUS ready (phone serial)` → `scanning keyboard...` → `keyboard connected`；之后用 BLE 键盘输入命令。
+- **没接屏幕（headless 模式）**：不扫、不连 BLE 键盘（没有屏幕显示其输入，也避免 Central 角色干扰 NUS），OLED 相关输出走空实现。手机仍可连接、进 REPL、传文件、运行程序并接收 `print` 结果。启动状态可通过手机 App 的消息栏看到（如 `no display: keyboard off`）。
+
+### 连接 BLE 键盘（仅有屏时）
 
 1. 打开键盘（航世 HB168 等），按配对键让它进入广播状态（指示灯闪烁）
-2. 板子开机会自动扫描；如果开机时键盘没广播，shell 会**每 3 秒自动重试**
+2. 有屏板子开机会自动扫描；如果开机时键盘没广播，shell 会**每 3 秒自动重试**
 3. 连上后 OLED 显示 `keyboard connected`
 
-注意：BLE 键盘一次只能连一个主机。板子复位后需要重新按键盘的配对键让它重新广播。
+注意：BLE 键盘一次只能连一个主机。板子复位后需要重新按键盘的配对键让它重新广播。无屏板子不会扫描或连接键盘。
 
 ### 进入 REPL（调试用）
 
@@ -298,7 +303,7 @@ Button A held: skipping shell, entering REPL
 
 ## 3. Shell 使用
 
-Shell 是一个运行在 OLED 上的 Python 行编辑器，输入来自 BLE 键盘。
+Shell 是一个运行在 OLED 上的 Python 行编辑器，输入来自 BLE 键盘。本节描述的是**接了屏幕**的用法；没接屏幕（headless）时键盘与屏幕都不可用，改用第 7.11 节的手机 App / 网页控制台交互。
 
 ### 输入代码
 
@@ -547,6 +552,30 @@ microbit.display.set_pixel(2, 2, 1)   # 现在只有 (2,2) 一个点亮
 **LED 扫描由 C 层 TIMER2 中断驱动**（`display` C 模块），在 shell 和 REPL 里都**自动持续刷新**——`show()` 后图案一直亮着，不需要 `hold()` 或手动 tick。`hold(ms)` 保留仅为 API 兼容（内部就是普通 sleep）。`import microbit` 时自动启动扫描；`display.tick()` 变成空操作（兼容旧代码）。
 
 `scroll(text, delay=600)` 有两个参数：文本和每字符显示毫秒数，字符间固定间隔 150ms。支持 A-Z（自动转大写）、0-9、空格、`?` `!` `.`。
+
+### 7.1.1 screen（显示抽象层，含无屏模式）
+
+**注意区分**：`microbit.display` 是 C 层的 **5×5 LED 矩阵**；`screen` 是 Python 层的**字符/OLED 显示抽象层**，管理 OLED 或未来其他屏幕。两者模块名不同，互不冲突。
+
+`screen` 在 import 时自动探测屏幕，按顺序选择后端：
+
+1. **SSD1306**（I2C P19/P20，地址 0x3C）— 当前板载 OLED，128×64、21 列 × 8 行字符布局。
+2. **ST7586S**（SPI）— 框架已就位：240×160、4 阶灰度（2 bit/像素、9600 字节缓冲），**SPI 引脚与初始化序列待定**，`probe()` 当前恒 False，不会被激活。后续接线只需改 `st7586s.py`，shell 代码不用动。
+3. **null 后端** — 没接任何屏幕时使用，提供 1024 字节 scratch buffer 和空 `draw_screen()`，渲染代码照常运行但不往硬件写。
+
+```python
+import screen
+screen.has_display   # True = 有屏；False = 无屏（headless）
+screen.kind          # 'ssd1306' / 'st7586s' / None
+screen.COLS, screen.ROWS   # 字符布局（SSD1306 为 21 / 8）
+screen.W, screen.H, screen.BPP   # 物理尺寸与每像素位数
+screen.clear()       # 清帧缓冲
+screen.draw_screen() # 刷新到屏；无屏时 no-op
+```
+
+**无屏时**：shell 不扫、不连 BLE 键盘，但 NUS 服务照常开启，手机可连接、进 REPL、传文件、运行程序并回传输出。启动顺序是「先 `ble.enable()` + `nus.start()`，再按 `has_display` 决定是否扫键盘」，这样即使没屏也不会出现「NUS 没开、扫不到板子」（问题 62）。
+
+`ssd1306.py`、`gfx.py`、`ed.py`、`small_text.py` 内部都已改用 `screen`，用户代码依然可以 `import gfx` / `import ed` / `from microbit import *`，用法不变。
 
 ### 7.2 Image 内置图案
 
@@ -797,27 +826,28 @@ cd /c/Users/l/CodeBuddy/20261122143653/web
 - **原理**：Web Bluetooth 在 `file://` 和 Android WebView 下不可用（浏览器硬限制）。该 App 用 Capacitor + `@capacitor-community/bluetooth-le` 插件走**原生 BLE**，`www/ble-adapter.js` 把原生 API 包装成 Web Bluetooth 风格，网页代码几乎不改。
 - **编译**：本机无需 Android 环境——把 `nus-app/` 上传到 GitHub，GitHub Actions（`.github/workflows/build-apk.yml`）云端编译出 APK，从 Artifacts 下载 `app-debug.apk` 装到手机。
 - **详见** `nus-app/README.md`（含完整上传/编译/安装步骤）。
-- **当前状态**：APK 已由 GitHub Actions 编译并下载到 `nus-app-apk/app-debug.apk`（4,123,162 字节，commit `de10e91`，run `47953060046`）；包内 `index.html`（`#termout`/`#msg` 双通道、`routeBoard()` 按行分流、裸提示符保留、`ackBuffer += s` 原样、`btnSave`/`NUSSave`、`data:` URL 兜底、`openfile.value` 两处清空、等分 CSS、`~RUN~`、`/flash/_r.py` 说明）、`classes.dex`（`NUSSave`/`reportSave`/`MainActivity`/`MediaStore`/`setDownloadListener`）、`ble-adapter.js` 一致性，以及 Manifest 蓝牙权限、`WRITE_EXTERNAL_STORAGE`、`windowSoftInputMode="adjustResize"` 均已校验。使用方式与版本差异见 **7.11.5** 和 `nus-app/README.md`。
+- **当前状态**：APK 已由 GitHub Actions 编译并下载到 `nus-app-apk/app-debug.apk`（4,153,234 字节，commit `7770eea`，run `47965378969`）；包内 `index.html`（`btnDoc` 第 5 按钮、`#doc`/`#docbody`/`#docselect` 说明面板、`docText` 内嵌整份本文档 1272 行、`BOARD_MSG` 含 `NUS REPL `、`#termout`/`#msg` 双通道、`routeBoard()`、`ackBuffer += s` 原样、`btnSave`/`NUSSave`、等分 CSS、`~RUN~`、`/flash/_r.py` 说明）、`classes.dex`（`NUSSave`/`reportSave`/`MainActivity`/`MediaStore`/`setDownloadListener`）、`ble-adapter.js` 一致性，以及 Manifest 蓝牙权限、`WRITE_EXTERNAL_STORAGE`、`windowSoftInputMode="adjustResize"` 均已校验。使用方式与版本差异见 **7.11.5** 和 `nus-app/README.md`。
 
 #### 7.11.5 当前版本变化与验收状态
 
-> 记录时间：2026-12-08（当前固件 + 编辑区/终端等分 App + 3 行消息栏 + 「保存」原生桥接与 Toast 修复 + 断线自动退出 REPL 兜底 + Stop/Ctrl-C 修复 + `~RUN~` 运行流程）。
+> 记录时间：2026-12-08（当前固件 + 编辑区/终端等分 App + 3 行消息栏 + 内置整份《使用说明》 + 「保存」原生桥接与 Toast 修复 + 断线自动退出 REPL 兜底 + Stop/Ctrl-C 修复 + `~RUN~` 运行流程 + 无屏 headless 模式与 ST7586S 框架）。
 
-**当前版本 vs 稳定恢复版**
+**当前版本 vs 已冻结的稳定版**
 
-| 项目 | 当前版本 | 稳定恢复版 `RECOVERY_STABLE_20261207/` |
-|---|---|---|
-| 固件 | `microbit_v2_ble_hid_shell.hex`，已刷入板子，含断线自动退出 REPL 兜底、Stop 安全修复、`~RUN~`；SHA-256 `5ecfb073b196410647f0003acdd81e3f79e78a198d3082f1e09697bea58cc9d4` | `FIRMWARE.hex`（SHA-256 `7fcbe74425120cf296558a6a830214015539876a748a47ff0972489df452fabc`） |
-| 手机 App | `nus-app-apk/app-debug.apk`（4,123,162 字节，20 行编辑区 + 等分终端区 + 打开/保存/运行/停止 + 3 行消息栏，commit `de10e91`，run `47953060046`） | `APP.apk`（旧界面，commit `47d4f33`） |
-| 状态 | 编译 / 构建 / 本地浏览器 / 板载串口校验通过，刷机完成 | 用户实机确认「稳定」的**上一版** |
+| 项目 | 当前版本（已刷入板子） | 已冻结稳定版 `STABLE_20261208/` | 更早的稳定恢复版 `RECOVERY_STABLE_20261207/` |
+|---|---|---|---|
+| 固件 | 无屏 headless 版，SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`（含 `screen.py`；本轮新刷） | 含 Stop 断连修复，SHA-256 `1ddfde406070c9c8dcf90a22d0650f4970923b5d55988c3949f03e094545e5c8` | `FIRMWARE.hex`（SHA-256 `7fcbe74425120cf296558a6a830214015539876a748a47ff0972489df452fabc`） |
+| 手机 App | `nus-app-apk/app-debug.apk`（4,153,234 字节，20 行编辑区 + 等分终端区 + 打开/保存/运行/停止/说明 + 3 行消息栏 + 内置说明，commit `7770eea`，run `47965378969`） | 同左（App 未随本轮固件变化） | `APP.apk`（旧界面，commit `47d4f33`） |
+| 状态 | 问题 61 已实机验收；问题 62 无屏模式已编译刷入，**待手机确认无屏可扫描连接** | 用户实机验收通过（问题 61） | 用户实机确认「稳定」的**上一版** |
 
-恢复包是回滚用的旧快照，不是当前版本；回滚步骤见 `RECOVERY_STABLE_20261207/RESTORE.md`（与官方原版恢复固件的区别也在该文件）。
+两个恢复包都是回滚用的快照；当前版本的上一版回滚见 `STABLE_20261208/RESTORE.md`，更旧版本见 `RECOVERY_STABLE_20261207/RESTORE.md`（与官方原版恢复固件的区别也在这两个文件）。当前固件比 `STABLE_20261208` 多了 `screen.py` 无屏支持，未重新冻结稳定版。
 
 **App 界面变化（问题 49 / 51）**
 
-- 一屏不滚动：自上而下为标题栏 → 「打开 .py / 保存 / 运行 / 停止」工具条 → 代码编辑区 → 终端输出区 → 文件传输栏 → 状态按钮栏；容器 `overflow:hidden`，`viewport-fit=cover` + `env(safe-area-inset-top)` 避开系统状态栏，`visualViewport` + `windowSoftInputMode="adjustResize"` 保证软键盘弹出时编辑区与工具按钮仍可见。四个按钮 `flex:1` 平分且 `white-space:nowrap`。
+- 一屏不滚动：自上而下为标题栏 → 「打开 / 保存 / 运行 / 停止 / 说明」工具条 → 代码编辑区 → 终端输出区 → 文件传输栏 → 状态按钮栏；容器 `overflow:hidden`，`viewport-fit=cover` + `env(safe-area-inset-top)` 避开系统状态栏，`visualViewport` + `windowSoftInputMode="adjustResize"` 保证软键盘弹出时编辑区与工具按钮仍可见。五个按钮 `flex:1` 平分且 `white-space:nowrap`，「打开 .py」缩短为「打开」以容纳第 5 个按钮；360px 窄屏实测每个 63px 均不溢出。
 - **编辑区与终端区平分两者合计高度**：两者都用 `flex:1 1 0` 且**盒模型一致**（同样的 `margin:0 10px 6px; padding:8px 10px; border:1px solid var(--border); border-radius:5px`）。flex 会把 padding+border 计入基础尺寸，若只给终端加框，它会比编辑区高约 17px；因此边框放在 `#editor` 上而不是 `#cmd` 上，避免双层边框。`#editor:focus-within` 高亮边框。
-- **终端面板内分两层（问题 57）**：`#term` 盒模型不变，内部改为 `display:flex; flex-direction:column`，拆成上方 `#termout`（可滚动，只放代码执行结果）与下方 `#msg`（`height:4.8em` ≈ 3 行、`border-top` 分隔、灰色小字、可滚动、最多保留 40 行）。`log()` 写消息栏、`out()` 写代码区；`onNotify()` 经 `routeBoard()` 按行把 `READY/RECV_OK/REPL OFF/TIMEOUT/ERR` 与 `>>> /... ` 提示符送消息栏，其余送代码区；`ackBuffer += s` 原样保留，`waitAck()` 不受影响。裸 `>>> ` 留在缓冲等迟到的 echo，避免 echo 失去前缀误入代码区。消息栏高度从原终端区域里扣，`#editor`/`#term` 仍 248/248 等分、页面不增高。
+- **终端面板内分两层（问题 57 / 58）**：`#term` 盒模型不变，内部改为 `display:flex; flex-direction:column`，拆成上方 `#termout`（可滚动，只放代码执行结果）与下方 `#msg`（`height:4.8em` ≈ 3 行、`border-top` 分隔、灰色小字、可滚动、最多保留 40 行）。`log()` 写消息栏、`out()` 写代码区；`onNotify()` 经 `routeBoard()` 按行把 `READY/RECV_OK/REPL OFF/TIMEOUT/ERR/NUS REPL ` 与 `>>> /... ` 提示符送消息栏，其余送代码区；`ackBuffer += s` 原样保留，`waitAck()` 不受影响。裸 `>>> ` 留在缓冲等迟到的 echo，避免 echo 失去前缀误入代码区。消息栏高度从原终端区域里扣，`#editor`/`#term` 仍 248/248 等分、页面不增高。
+- **内置《使用说明》（问题 58）**：工具条第 5 个「说明」按钮打开覆盖式全屏面板（`#doc`，在 `#app` 之外，不影响等分布局）；整份本文档（1272 行 / 59,459 字节）由本地脚本内嵌进 `<script type="text/plain" id="docText">`，不新增文件、不用 `fetch`。`plainDoc()` 做轻量 Markdown 清理（去粗体/行内代码/链接语法/代码围栏，标题转 `■ ` 层级），逐行 `textContent` 渲染；顶部下拉目录（105 条标题）用 `scrollIntoView` 跳转，右上「关闭」返回（窄屏 `flex:none; white-space:nowrap` 防止挤成竖排）。**App 内为编译时快照**，本文档更新后需按 `nus-app/README.md` 的命令重新注入并编译。
 - 编辑区是 20 行 `textarea`：普通回车换行，`Ctrl+Enter` 运行，`Ctrl+↑/↓` 翻历史；「打开 .py」用隐藏 `<input type="file">` 从手机载入文件编辑。点击「打开」前先清 `openfile.value`，读完在 `change` 的 `finally` 里再清一次，**重复选同一个 .py 也能重新载入**（问题 54）。
 - 「保存」在「打开 .py」右边：默认名取最近打开的文件名 → 文件传输栏「板子文件名」→ `code.py`，自动补 `.py`；空编辑区只提示。优先调原生桥接 `window.NUSSave.save(name, base64)` 写入系统「下载」目录，桌面浏览器仍走 Blob + `<a download>`。不写板子、不需蓝牙、无新增 npm 依赖。
 - 「运行」把整段代码发到板子：必要时先退出 REPL → `~RUN~` → 逐行限速传输 → `~EOF~` → `RECV_OK` → 固件 `exec()` 执行并回传输出，运行后停留 REPL。代码上限 8KB，结果需显式 `print`；`~RECV:name~` 控制字 >20 字节会被拦截。
@@ -846,14 +876,17 @@ cd /c/Users/l/CodeBuddy/20261122143653/web
 - **根因**：`nusrepl_feed()` 收到 `0x03` 时只要 NUS REPL 启用就无条件 `mp_sched_keyboard_interrupt()`。用户代码执行期间，`parse_compile_execute()` 有 `nlr_push` 兜住 KeyboardInterrupt，只是打印 traceback 后回到 REPL；但 **REPL 空闲时 `readline()` 外层没有 `nlr_push`**，异常逃逸到 `nlr_jump_fail()` → `__fatal_error()` 的死循环。主上下文卡死后不再轮询，`ble_drv_adv_restart_poll()` 永远不被调用；链路监督超时断开，广播不重启，板子就永久失联（另一条路径是 `pyexec_friendly_repl()` 返回非 0 → `main.c` 的 `mp_deinit()` → `sd_softdevice_disable()` → 软复位，而 `usb_cdc_init()` 的 `static initialized` 不会重置，SoftDevice 同样不再启用）。
 - **修复**：`nusrepl_feed()` 引入 `shared/runtime/interrupt_char.h`，按 `mp_interrupt_char` 分流——仅当它等于 `0x03`（即 `parse_compile_execute()` 正在执行用户代码、有 `nlr_push` 保护）时才调度 KeyboardInterrupt；REPL 空闲时把 `0x03` 当普通输入字节推入 RX 环缓冲，由 `readline()` 返回 `CHAR_CTRL_C`，`pyexec_friendly_repl()` 只打印一个新提示符并 `continue`。这也是标准 MicroPython UART/dupterm 驱动的做法（`os_dupterm.c:157` 同样用 `mp_interrupt_char` 判断）。`enabled=false`（shell 模式）时仍完全忽略 Ctrl-C，OLED/键盘主循环不会被打断。
 - **效果**：运行中按停止 → 中断该段代码并留在 REPL；空闲时按停止 → 只刷新提示符，不退出 REPL、不软复位、不掉广播。
+- **仍会断连的场景（问题 61）**：问题 52 的判据修正后，运行 `while True: sleep(1000)` 再停止仍会断连、板子不可发现。根因是 Ctrl-C 由 SWI2 IRQ 里的 **Python 回调** `nusrepl.feed()` 调度异常，pending exception 在 Handler mode 的 Python 栈里被 `nlr_raise()`，`nlr_jump` 跳回主线程栈帧导致 ISR 永不返回、SoftDevice 事件循环卡死。当前固件把调度上移到纯 C 的 `BLE_GATTS_EVT_WRITE` 分支（`nusrepl_irq_stop()`），命中即返回 IRQ、不进 Python 回调，详见 `项目总结.md` 问题 61。
 
 **连接范围**：不绑定某块板子，详见 7.11 开头「是否绑定某块板子」——按 NUS 服务 UUID 过滤、无配对、一次只连一台、多台同名 `microbit`；原厂官方固件无 NUS 服务会被筛掉；BLE 键盘同样不绑定。
 
 **验收状态**
 
-- 已完成：全量 `make BOARD=MICROBIT_V2 SD=s140 clean` 重编译 `BUILD EXIT=0`（`text 285484`）；合并无地址重叠（应用 `0x027000 - 0x06CBF3`，285,684 字节，合并 hex 1,213,536 字节）；ELF 内含 `/flash/_r.py`、`~RUN~`、`mp_interrupt_char`、`mp_sched_keyboard_interrupt`；刷入板子（hex 被消费、无 `FAIL.TXT`）。板载串口实测 `nus.RUN_NAME=/flash/_r.py`、`os.getcwd()=/flash`、`start_run`/`run_file` 冻结成功，绝对路径写入/回读/删除 `print(42)` 均正常，随后复位回 shell。
-- 已完成：本地浏览器 490×683 校验编辑区与终端**严格等分 248/248px** 且两者边框一致（`1px solid var(--border)`、`5px` 圆角），`body overflow:hidden`、`docScroll=683` 无页面滚动；模拟键盘弹出（可视高度 560px）时仍是 186/186px，编辑区与「打开 / 保存 / 运行 / 停止」四个按钮完整可见；360×640 真机宽度下按钮各 81px 不换行、226/226 等分；`help` 输出含 `/flash/_r.py`、停止与保存按钮说明，多行代码走 `runCode()` 且未连接时提示「未连接。先点「连接」。」，控制台只有预期的 `capacitor.js` / `bluetoothle-bundle.js` 404（浏览器环境，APK 内存在）。CDP 实测连续两次选同一 `demo.py` 都成功载入、点击「打开」后 `filesBefore=1 → filesAfter=0`；三条保存路径（原生桥接 / 桌面 Blob / 原生 `data:` 兜底）均校验文件名、UTF-8 内容与日志，四按钮仍平分、248/248 等分不滚动。CDP 实测消息栏分流（协议行/提示符进消息栏、代码结果进 shell、ACK 原样、跨分片合并、裸提示符保留、help/clear/行数上限），`#editor` 248 / `#term` 248 / `#termout` 171 / `#msg` 53px 且不滚动，截图确认观感；Actions run `47953060046` `success`，APK 内 `#termout`/`#msg`/`routeBoard()`/`BOARD_MSG`/`ackBuffer += s` 与桥接 dex 符号、Manifest 权限、`ble-adapter.js` 一致性全部命中。
-- **待鸿蒙手机实机验收**：消息栏 3 行显示与滚动、代码输出/状态分流观感、IME 下消息栏可见；点「保存」后 Toast「已保存 xxx.py 到下载目录」弹出、系统「下载」目录出现 .py、中文内容正确、同名 `(1)` 递增；新 APK 在鸿蒙 WebView/输入法下的等分布局与边框、四个按钮不换行；重复打开同一 .py 能刷新编辑区；连接 / 断开 / 重连、进 / 退 REPL、打开 .py、运行自动执行并回传 `print` 输出、停止（运行中 + 空闲两种）、运行后留 REPL、停止后广播仍可扫描；强杀 App 或开飞行模式后板子 shell / 键盘 / OLED 自动恢复、重连后可再次进 REPL 与传文件；终端无重复乱码、不误报「键盘断开」。本地浏览器与板载串口不能替代真机 WebView / BLE 链路验证。
+- 已完成：全量 `make BOARD=MICROBIT_V2 SD=s140 clean` 重编译 `BUILD EXIT=0`（`text 286564`，无告警）；合并无地址重叠（应用 `0x027000 - 0x06D02B`，286,764 字节，合并 hex 1,216,500 字节，SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`）；反汇编确认 Ctrl-C 在 `EGU2_SWI2_IRQHandler` 的纯 C 分支被消费、不进 Python 回调；刷入板子（hex 被消费、无 `FAIL.TXT`），COM7 只回 `SoftDevice enabled`、正常进 shell。板载串口实测 `nus.RUN_NAME=/flash/_r.py`、`os.getcwd()=/flash`、`start_run`/`run_file` 冻结成功，绝对路径写入/回读/删除 `print(42)` 均正常，随后复位回 shell。
+- 已完成：本地浏览器 490×683 校验编辑区与终端**严格等分 248/248px** 且两者边框一致（`1px solid var(--border)`、`5px` 圆角），`body overflow:hidden`、`docScroll=683` 无页面滚动；模拟键盘弹出（可视高度 560px）时仍是 186/186px，编辑区与「打开 / 保存 / 运行 / 停止」四个按钮完整可见；360×640 真机宽度下按钮各 81px 不换行、226/226 等分；`help` 输出含 `/flash/_r.py`、停止与保存按钮说明，多行代码走 `runCode()` 且未连接时提示「未连接。先点「连接」。」，控制台只有预期的 `capacitor.js` / `bluetoothle-bundle.js` 404（浏览器环境，APK 内存在）。CDP 实测连续两次选同一 `demo.py` 都成功载入、点击「打开」后 `filesBefore=1 → filesAfter=0`；三条保存路径（原生桥接 / 桌面 Blob / 原生 `data:` 兜底）均校验文件名、UTF-8 内容与日志，四按钮仍平分、248/248 等分不滚动。CDP 实测消息栏分流（协议行/提示符进消息栏、代码结果进 shell、ACK 原样、跨分片合并、裸提示符保留、help/clear/行数上限）、`NUS REPL ON` 归位消息栏，5 个按钮在 450px（各 81px）与 360px（各 63px）下均不溢出，`#editor` 248 / `#term` 248 / `#termout` 171 / `#msg` 53px 且不滚动；说明面板打开/关闭、1274 行、105 条目录、章节内容与目录跳转全部通过，截图确认并修复「关闭」竖排。Actions run `47965378969` `success`，APK 内 `btnDoc`/`docText`/`plainDoc`/`docselect`/`NUS REPL ` 规则、文档关键章节、桥接 dex 符号、Manifest 权限、`ble-adapter.js` 一致性全部命中。
+- **已实机验收（问题 61，用户确认）**：鸿蒙/安卓手机 + 当前 APK + 新固件，运行 `while True: sleep(1000)` → 停止 → 断开 → 重新扫描 → 再次运行，全部正常：不再断连、板子仍可发现、再次运行成功。停止后 shell 显示 `KeyboardInterrupt:` 单行是 MicroPython 标准行为（`py/scheduler.c:50` 调度异步 Ctrl-C 时清空 `traceback_data`，`py/obj.c:140` 仅在 `n>0` 时打印 `Traceback...`），不是故障；此前故障态的残缺 `Traceback ... <stdin> ... F` 才是异常在 IRQ Python 栈里被 raise、TX 发到一半 BLE 已死的表现。
+- **已完成（问题 62，无屏模式）**：全量重建 `BUILD_EXIT=0`（`text 286564`，+1044 字节；冻结内容重新生成，新增 `screen.py` / `st7586s.py`）；合并无地址重叠（应用 `0x027000 - 0x06D02B`，286,764 字节）；刷入无 `FAIL.TXT`。新增 `screen` 抽象层（SSD1306 → ST7586S 空壳 → null），`shell_main` 启动顺序改为「先 `ble.enable()` + `nus.start()`，再按 `has_display` 决定扫键盘」，无屏时完全不扫键盘。固件内确认含 `headless: keyboard off` / `no display: keyboard off` / `NUS FAILED: ` 字符串；无屏状态串口只回 `SoftDevice enabled`、不再出现 `shell_main failed: ENODEV`。ST7586S 仅框架（240×160 / 4 阶灰度），引脚与初始化序列待定。
+- **待鸿蒙手机实机验收**：工具条第 5 个按钮、说明面板长文滚动与下拉目录跳转、「关闭」按钮单行；`NUS REPL ON` 只出现在消息栏；消息栏 3 行显示与滚动、代码输出/状态分流观感、IME 下消息栏可见；点「保存」后 Toast「已保存 xxx.py 到下载目录」弹出、系统「下载」目录出现 .py、中文内容正确、同名 `(1)` 递增；新 APK 在鸿蒙 WebView/输入法下的等分布局与边框；重复打开同一 .py 能刷新编辑区；连接 / 断开 / 重连、进 / 退 REPL、打开 .py、运行自动执行并回传 `print` 输出、停止（运行中 + 空闲两种）、运行后留 REPL；**无屏（未接 OLED）时手机可扫描连接、可运行代码并回传输出、且不扫键盘**；强杀 App 或开飞行模式后板子 shell / 键盘 / OLED 自动恢复、重连后可再次进 REPL 与传文件；终端无重复乱码、不误报「键盘断开」。本地浏览器与板载串口不能替代真机 WebView / BLE 链路验证。
 
 ### 7.12 sensor（Logo 触摸 + 环境光）
 
@@ -873,23 +906,18 @@ sensor.light_raw()            # 原始充电 tick 数（调试用）
 
 ---
 
-## 8. OLED 直接控制
+## 8. 屏幕直接控制（screen 抽象层）
 
-OLED 用 `ssd1306` 模块，128×64，5×7 字体，21 列 × 8 行。
+用户代码操作屏幕一律走 `screen`（见 7.1.1），**不要**再 `import ssd1306`：`screen` 会在 import 时自动探测 SSD1306 / ST7586S / 无屏，没接屏幕时所有渲染调用都是安全的空操作，程序不会崩。当前接的是 SSD1306，128×64，5×7 字体，21 列 × 8 行。
 
 ```python
-import ssd1306
+import screen
 from small_text import add_text
 
-ssd1306.initialize()          # 初始化（shell 启动时已做过，可省略）
-
-# 清屏
-for i in range(1024):
-    ssd1306.screen[i] = 0
-
+screen.clear()                # 清帧缓冲（不要再手写 for i in range(1024)）
 add_text(0, 0, 'HELLO')       # 在第 0 行、第 0 列显示文字
 add_text(0, 1, 'WORLD')       # 第 1 行
-ssd1306.draw_screen()         # 刷新到屏幕
+screen.draw_screen()          # 刷新到屏幕；无屏时 no-op
 ```
 
 `add_text(x, page, s)`：`x` 是像素列（0-127，每字符 6px），`page` 是行（0-7），`s` 是字符串。
@@ -898,14 +926,30 @@ ssd1306.draw_screen()         # 刷新到屏幕
 
 ```python
 add_text(0, 0, 'X=%d' % value)
-ssd1306.draw_screen()
+screen.draw_screen()
 ```
+
+需要判断到底有没有屏（例如没屏时改用 LED 矩阵或只 `print`）：
+
+```python
+import screen
+from microbit import display, Image
+
+if screen.has_display:
+    add_text(0, 0, 'OLED OK')
+    screen.draw_screen()
+else:
+    display.show(Image.YES)   # headless：用 5×5 LED 反馈
+print(screen.kind, screen.COLS, screen.ROWS)   # 'ssd1306' 21 8 / None 21 8
+```
+
+`ssd1306` 模块仍然存在（`screen` 内部用它），仅在排查硬件时才直接引用，例如 12 节「OLED 不显示」里的 `ssd1306.i2c.scan()`。
 
 ---
 
 ## 9. OLED 绘图 API（gfx）
 
-`gfx` 模块提供 SSD1306 的完整绘图原语，坐标 x=0-127、y=0-63（左上角为原点）。所有绘图操作先写入内存缓冲区，最后调用 `gfx.show()` 刷新到屏幕。
+`gfx` 模块提供 128×64 单色屏的完整绘图原语，坐标 x=0-127、y=0-63（左上角为原点）。所有绘图操作先写入内存缓冲区，最后调用 `gfx.show()` 刷新到屏幕；缓冲区就是 `gfx.buf`，与 `screen.screen`、`small_text.add_text()` 共用同一块 1024 字节页模式帧缓冲。
 
 ```python
 import gfx
@@ -917,7 +961,7 @@ from microbit import Image
 | 函数 | 说明 |
 |------|------|
 | `gfx.clear()` | 清屏（清空缓冲区） |
-| `gfx.show()` | 把缓冲区刷新到 OLED |
+| `gfx.show()` | 把缓冲区刷新到屏幕（无屏时 no-op） |
 | `gfx.pixel(x, y, v=1)` | 画点，v=1 点亮 / 0 熄灭 |
 | `gfx.get_pixel(x, y)` | 读取某点状态（0 或 1） |
 | `gfx.line(x0, y0, x1, y1, v=1)` | 画线（Bresenham 算法） |
@@ -987,7 +1031,7 @@ gfx.progress(10, 40, 108, 8, 60)
 gfx.show()
 ```
 
-注意：`add_text()` 只写缓冲区不刷新，最后统一用 `gfx.show()` 或 `ssd1306.draw_screen()` 刷新。
+注意：`add_text()` 只写缓冲区不刷新，最后统一用 `gfx.show()` 或 `screen.draw_screen()` 刷新。`gfx` 内部也走 `screen`，所以没接屏幕时 `gfx.*` 全部照常运行、`gfx.show()` 是空操作（不会报 `ENODEV`）。
 
 ---
 
@@ -1089,17 +1133,19 @@ gc.mem_free()
 
 ## 11. 示例代码
 
+以下示例都用 `screen` / `gfx` / `small_text` 的当前 API，接屏与无屏都能跑（无屏时屏幕调用是空操作，可改用 `print()` 让手机 App 收到输出，见示例 5）。
+
 ### 示例 1：官方风格心形 + 文字循环
 
 ```python
 # demo1.py — LED 心形 + OLED 文字
 from microbit import *
 
-import ssd1306
+import screen
 from small_text import add_text
 add_text(0, 0, 'HELLO from')
 add_text(0, 1, 'micro:bit V2')
-ssd1306.draw_screen()
+screen.draw_screen()          # 没接屏幕时是 no-op，不会报错
 
 while True:
     display.show(Image.HEART)
@@ -1128,13 +1174,12 @@ while True:
 ```python
 # demo3.py — 倾斜板子，OLED 显示方向和数值
 from microbit import *
-import ssd1306
+import screen
 from small_text import add_text
 
 while True:
     x, y, z = accelerometer.get_values()
-    for i in range(1024):
-        ssd1306.screen[i] = 0
+    screen.clear()
     if x > 300:
         add_text(0, 0, 'TILT RIGHT')
     elif x < -300:
@@ -1147,7 +1192,7 @@ while True:
         add_text(0, 0, 'LEVEL')
     add_text(0, 2, 'X:%d Y:%d' % (x, y))
     add_text(0, 3, 'Z:%d' % z)
-    ssd1306.draw_screen()
+    screen.draw_screen()
     sleep(200)
 ```
 
@@ -1174,20 +1219,20 @@ while True:
 ```python
 # demo5.py — OLED 实时显示加速度和音量
 from microbit import *
-import ssd1306
+import screen
 from small_text import add_text
 
 microphone.calibrate()
 
 while True:
     x, y, z = accelerometer.get_values()
-    for i in range(1024):
-        ssd1306.screen[i] = 0
+    screen.clear()
     add_text(0, 0, 'ACC X:%d' % x)
     add_text(0, 1, '    Y:%d' % y)
     add_text(0, 2, '    Z:%d' % z)
     add_text(0, 4, 'MIC:%d' % microphone.level())
-    ssd1306.draw_screen()
+    screen.draw_screen()
+    # 没接屏幕时也可让手机收到数值：print('X=%d' % x)
     sleep(300)
 ```
 
@@ -1295,9 +1340,11 @@ while True:
 
 ### OLED 不显示
 
+- 先在 REPL 里确认抽象层识别结果：`import screen; print(screen.has_display, screen.kind)`，有屏应为 `True ssd1306`
 - 检查 P19/P20 接线
 - 确认地址是 7 位 0x3C（8 位写地址 0x78）
-- 在 REPL 里测试：`import ssd1306; print(ssd1306.i2c.scan())`，应返回 `[60]`
+- 排查硬件时才直接引用驱动：`import ssd1306; print(ssd1306.i2c.scan())`，应返回 `[60]`
+- 若识别为 `False None`，`gfx` / `add_text` / `screen.draw_screen()` 仍是安全的空操作，程序不会崩，但屏幕上什么都没有
 
 ### 键盘输入报 invalid syntax
 
@@ -1363,7 +1410,9 @@ while True:
 | `main.py` | 启动器（A 键逃生舱） |
 | `shell_main.py` | shell 主体（编辑器、命令） |
 | `hid_host.py` | BLE HID 键盘驱动 |
-| `ssd1306.py` | OLED 驱动 |
+| `screen.py` | 显示抽象层（探测 SSD1306 / ST7586S / 无屏） |
+| `ssd1306.py` | SSD1306 OLED 驱动（`screen` 的后端之一） |
+| `st7586s.py` | ST7586S 240×160 4 阶灰度框架（空壳，引脚待定） |
 | `small_text.py` | 5×7 字体 |
 | `microbit.py` | micro:bit 兼容层 |
 | `gfx.py` | OLED 绘图 API |
@@ -1395,7 +1444,7 @@ python3 microbit_port/merge_hex.py \
   microbit_port/microbit_v2_ble_hid_shell.hex
 ```
 
-输出应显示 `No address overlap - OK`。当前基准（`text 285484`）：应用 `0x027000 - 0x06CBF3`（285,684 字节），合并后 hex 1,213,536 字节，SHA-256 `5ecfb073b196410647f0003acdd81e3f79e78a198d3082f1e09697bea58cc9d4`。
+输出应显示 `No address overlap - OK`。当前基准（`text 286564`）：应用 `0x027000 - 0x06D02B`（286,764 字节），合并后 hex 1,216,500 字节，SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`。
 
 刷机：把生成的 hex 复制为板子 DAPLink U 盘根目录下的 `MICROBIT.hex`（盘符通常是 `D:` 或 `E:`，本次实测为 `E:`）：
 
@@ -1440,10 +1489,9 @@ DAPLink 会消费 hex 并重新挂载；出现 `ASSERT.TXT`（`circ_buf.c:169`�
 ---
 
 文档生成日期：2026-11-27（含三轮审查修复问题 22-29 的同步更新）
-最后更新：2026-12-08（第七次：问题 57 终端拆出 3 行消息栏、代码结果留 shell；固件未改；见 7.11.5）
-固件版本：microbit_v2_ble_hid_shell.hex（SHA-256 `5ecfb073b196410647f0003acdd81e3f79e78a198d3082f1e09697bea58cc9d4`，本轮未改）
-App 版本：nus-app-apk/app-debug.apk（4,123,162 字节，SHA-256 `e389dd59948a173e889364e52962bf6ff5accc1e31f04335b80f3cac6b438e9d`，commit `de10e91`，Actions run `47953060046`）
-
+最后更新：2026-12-08（第十一次：新增无屏 headless 模式与 ST7586S 显示框架，NUS 先于键盘启动；当前固件已重编译刷入、待手机确认无屏可扫描；已冻结稳定版仍为 `STABLE_20261208`，见 7.11.5）
+固件版本：microbit_v2_ble_hid_shell.hex（SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`，本轮已重编译并刷入）
+App 版本：nus-app-apk/app-debug.apk（4,153,234 字节，SHA-256 `282baf4e771961bc5fdaecba34ca95033b3bdb6ccfdcbd294eb6943c26ff993c`，commit `7770eea`，Actions run `47965378969`）
 </script>
 
 <script>
