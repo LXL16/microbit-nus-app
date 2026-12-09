@@ -77,7 +77,7 @@ App 不绑定设备：任意 micro:bit V2 / nRF52833 板子刷同一份固件即
 - APP 是 debug 签名，适合自用；上架应用商店需改签名
 - **配套固件（2026-12-08 已重刷）**：`microbit_port/microbit_v2_ble_hid_shell.hex`，1,216,500 字节，SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`，`text 286564`。消除 REPL 控制行回显；Ctrl-C 改在纯 C 的 GATTS write 分支消费、不进 SWI2 的 Python 回调，修复停止后断连与板子不可发现（问题 61）；新增显示抽象层 `screen.py`，**未接屏幕时也能开 NUS、手机可扫描连接，且完全不扫 BLE 键盘**（问题 62）。ST7586S（240×160、4 阶灰度、SPI）驱动框架已就位、引脚待定。细节见 `microbit_port/项目总结.md`。本 APK 需与该固件配套。
 
-**App 内置《使用说明》**：`www/index.html` 的 `<script type="text/plain" id="docText">` 是构建时把 `../microbit_port/使用说明.md` **全文内嵌**的快照（该文档不在本仓库，CI 取不到，只能本地生成后再编译）。当前快照对应本文档约 1321 行 / 69 KB（示例代码已改走 `screen` 抽象层）。面板用 `plainDoc()` 做轻量 Markdown 清理（去粗体/行内代码/链接语法/代码围栏，标题转 `■ ` 层级），逐行 `textContent` 渲染无 XSS 风险，顶部下拉目录按标题生成并用 `scrollIntoView` 跳转。文档更新后需重新注入再推送编译：
+**App 内置《使用说明》**：`www/index.html` 的 `<script type="text/plain" id="docText">` 是构建时把 `../microbit_port/使用说明.md` **全文内嵌**的快照（该文档不在本仓库，CI 取不到，只能本地生成后再编译）。当前快照对应本文档约 1356 行 / 71 KB（示例代码已改走 `screen` 抽象层，并含 2026-12-09 工具链重装说明）。面板用 `plainDoc()` 做轻量 Markdown 清理（去粗体/行内代码/链接语法/代码围栏，标题转 `■ ` 层级），逐行 `textContent` 渲染无 XSS 风险，顶部下拉目录按标题生成并用 `scrollIntoView` 跳转。文档更新后需重新注入再推送编译：
 
 ```bash
 cd <工作区根目录>
