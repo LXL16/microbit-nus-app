@@ -504,7 +504,9 @@ edit(a.py)         # 打开（或新建）a.py 并进入编辑器
 板子上输入 `recv(name.py)` 后，电脑执行：
 
 ```bash
-/c/msys64/usr/bin/python3 /c/Users/l/CodeBuddy/20261122143653/microbit_port/send_file.py "C:\path\to\file.py"
+# 需要 pyserial，因此用工作区 venv（见 13.1）；PYTHONPATH= 清掉编辑器注入的 shim
+PYTHONPATH= /c/Users/l/CodeBuddy/20261122143653/.tools/venv-hex/bin/python \
+  /c/Users/l/CodeBuddy/20261122143653/microbit_port/send_file.py "C:\path\to\file.py"
 ```
 
 脚本按行发送，最后发 `~EOF~` 结束。板子会自动过滤结束标记和末尾空行。传完电脑端会打印 `RESULT: board confirmed RECV_OK ...`（板子通过串口回传确认），不用再看 OLED。
