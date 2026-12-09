@@ -847,7 +847,7 @@ cd /c/Users/l/CodeBuddy/20261122143653/web
 - 一屏不滚动：自上而下为标题栏 → 「打开 / 保存 / 运行 / 停止 / 说明」工具条 → 代码编辑区 → 终端输出区 → 文件传输栏 → 状态按钮栏；容器 `overflow:hidden`，`viewport-fit=cover` + `env(safe-area-inset-top)` 避开系统状态栏，`visualViewport` + `windowSoftInputMode="adjustResize"` 保证软键盘弹出时编辑区与工具按钮仍可见。五个按钮 `flex:1` 平分且 `white-space:nowrap`，「打开 .py」缩短为「打开」以容纳第 5 个按钮；360px 窄屏实测每个 63px 均不溢出。
 - **编辑区与终端区平分两者合计高度**：两者都用 `flex:1 1 0` 且**盒模型一致**（同样的 `margin:0 10px 6px; padding:8px 10px; border:1px solid var(--border); border-radius:5px`）。flex 会把 padding+border 计入基础尺寸，若只给终端加框，它会比编辑区高约 17px；因此边框放在 `#editor` 上而不是 `#cmd` 上，避免双层边框。`#editor:focus-within` 高亮边框。
 - **终端面板内分两层（问题 57 / 58）**：`#term` 盒模型不变，内部改为 `display:flex; flex-direction:column`，拆成上方 `#termout`（可滚动，只放代码执行结果）与下方 `#msg`（`height:4.8em` ≈ 3 行、`border-top` 分隔、灰色小字、可滚动、最多保留 40 行）。`log()` 写消息栏、`out()` 写代码区；`onNotify()` 经 `routeBoard()` 按行把 `READY/RECV_OK/REPL OFF/TIMEOUT/ERR/NUS REPL ` 与 `>>> /... ` 提示符送消息栏，其余送代码区；`ackBuffer += s` 原样保留，`waitAck()` 不受影响。裸 `>>> ` 留在缓冲等迟到的 echo，避免 echo 失去前缀误入代码区。消息栏高度从原终端区域里扣，`#editor`/`#term` 仍 248/248 等分、页面不增高。
-- **内置《使用说明》（问题 58）**：工具条第 5 个「说明」按钮打开覆盖式全屏面板（`#doc`，在 `#app` 之外，不影响等分布局）；整份本文档由本地脚本内嵌进 `<script type="text/plain" id="docText">`，不新增文件、不用 `fetch`。当前 APK 内是 **1272 行 / 59,459 字节**的旧快照；本轮已把仓库里 `nus-app/www/index.html` 重新注入为 **1320 行 / 约 68.6 KB**（示例代码改走 `screen` 抽象层，commit `83d24f1`），**要生效到手机上需重新编译 APK**。`plainDoc()` 做轻量 Markdown 清理（去粗体/行内代码/链接语法/代码围栏，标题转 `■ ` 层级），逐行 `textContent` 渲染；顶部下拉目录（105 条标题）用 `scrollIntoView` 跳转，右上「关闭」返回（窄屏 `flex:none; white-space:nowrap` 防止挤成竖排）。**App 内为编译时快照**，本文档更新后需按 `nus-app/README.md` 的命令重新注入并编译。
+- **内置《使用说明》（问题 58）**：工具条第 5 个「说明」按钮打开覆盖式全屏面板（`#doc`，在 `#app` 之外，不影响等分布局）；整份本文档由本地脚本内嵌进 `<script type="text/plain" id="docText">`，不新增文件、不用 `fetch`。当前 APK 内是 **1272 行 / 59,459 字节**的旧快照；本轮已把仓库里 `nus-app/www/index.html` 重新注入为 **1321 行 / 约 69 KB**（示例代码改走 `screen` 抽象层），**要生效到手机上需重新编译 APK**。`plainDoc()` 做轻量 Markdown 清理（去粗体/行内代码/链接语法/代码围栏，标题转 `■ ` 层级），逐行 `textContent` 渲染；顶部下拉目录（105 条标题）用 `scrollIntoView` 跳转，右上「关闭」返回（窄屏 `flex:none; white-space:nowrap` 防止挤成竖排）。**App 内为编译时快照**，本文档更新后需按 `nus-app/README.md` 的命令重新注入并编译。
 - 编辑区是 20 行 `textarea`：普通回车换行，`Ctrl+Enter` 运行，`Ctrl+↑/↓` 翻历史；「打开 .py」用隐藏 `<input type="file">` 从手机载入文件编辑。点击「打开」前先清 `openfile.value`，读完在 `change` 的 `finally` 里再清一次，**重复选同一个 .py 也能重新载入**（问题 54）。
 - 「保存」在「打开 .py」右边：默认名取最近打开的文件名 → 文件传输栏「板子文件名」→ `code.py`，自动补 `.py`；空编辑区只提示。优先调原生桥接 `window.NUSSave.save(name, base64)` 写入系统「下载」目录，桌面浏览器仍走 Blob + `<a download>`。不写板子、不需蓝牙、无新增 npm 依赖。
 - 「运行」把整段代码发到板子：必要时先退出 REPL → `~RUN~` → 逐行限速传输 → `~EOF~` → `RECV_OK` → 固件 `exec()` 执行并回传输出，运行后停留 REPL。代码上限 8KB，结果需显式 `print`；`~RECV:name~` 控制字 >20 字节会被拦截。
@@ -1433,6 +1433,7 @@ make BOARD=MICROBIT_V2 SD=s140 -j4
 
 - **必须 `make clean` 全量重建**：现有 `.o` 可能由旧版 GCC（LTO 14.0）生成，当前工具链是 16.2.0，增量链接会报 `bytecode stream ... generated with LTO version 14.0 instead of the expected 16.0`。
 - `PATH` 里 `/c/msys64/usr/bin` 要在原有 `$PATH` 之前，否则 `python3` 会指向 WindowsApps 的 stub（exit 49）；不要混用 `.tools/bin`（GCC 14.2.1）。
+- **工具链现状（2026-12-09 复查）**：本机 `C:\msys64` 已不存在，上面的 `export PATH=/c/msys64/...` 当前会失效，`python3` / `make` / GCC 16.2 都不可用（`.tools/bin` 里只有 arm-none-eabi GCC 14.2.1，会触发上面的 LTO 版本不匹配）。要重新编译需先装回 MSYS2 UCRT64（`make`、`python`、`gcc` 16.x）。纯文档改动不需要编译。
 
 合并 S140 + 应用为可直接刷入的整包 hex（回到工作区根目录执行）：
 
