@@ -176,7 +176,7 @@
 
 基于标准 MicroPython nRF port（nRF52833 + S140 7.3.0）的定制固件，提供 BLE 键盘输入、OLED 显示、5×5 LED 矩阵、蜂鸣器、加速度计、麦克风等完整功能，并附带一个接近官方 micro:bit 的 Python 兼容层。
 
-**当前版本（2026-12-08 第十一次更新）**
+**当前版本（2026-12-09 第十二次更新）**
 
 - 固件：`microbit_port/microbit_v2_ble_hid_shell.hex`（已刷入板子，含 BLE 断线自动退出 REPL 兜底、Stop/Ctrl-C 安全修复、`~RUN~` 运行流程、`/flash/_r.py` 显式路径，以及**无屏 headless 模式**；1,216,500 字节，SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`；本轮已重编译重刷）
 - 手机 App：`nus-app-apk/app-debug.apk`（4,153,234 字节，工具条加「说明」按钮内嵌整份《使用说明》+ `NUS REPL ON` 归位消息栏；SHA-256 `282baf4e771961bc5fdaecba34ca95033b3bdb6ccfdcbd294eb6943c26ff993c`；源码 commit `7770eea`，Actions run `47965378969`）
