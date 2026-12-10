@@ -20,7 +20,10 @@
                        global.Capacitor.isNativePlatform());
 
   if (!IS_NATIVE) {
-    global.NUSAdapter = { native: false, BleClient: null };
+    // Web Bluetooth has no way to query whether the phone's radio is on, so
+    // the browser path reports null ("cannot pre-check") and relies on the
+    // error text from navigator.bluetooth.requestDevice().
+    global.NUSAdapter = { native: false, BleClient: null, isBluetoothEnabled: async () => null };
     return;   // browser uses navigator.bluetooth directly
   }
 
@@ -67,6 +70,22 @@
   const adapter = {
     native: true,
     BleClient: BleClient,
+
+    // Ask the OS whether Bluetooth is actually on. Returns true/false on the
+    // native app, null when it cannot be determined. Without this, a phone
+    // with Bluetooth switched off just "finds no devices" and the user blames
+    // the board.
+    async isBluetoothEnabled() {
+      try {
+        if (!initialized) {
+          await BleClient.initialize({ androidNeverForLocation: true });
+          initialized = true;
+        }
+        return !!(await BleClient.isEnabled());
+      } catch (e) {
+        return null;   // unknown: let requestDevice() report the real error
+      }
+    },
 
     async requestDevice(options) {
       if (!initialized) {

@@ -171,20 +171,19 @@
   <div id="docbody"></div>
 </div>
 
-<script type="text/plain" id="docText">
-# micro:bit V2 BLE 键盘 + OLED Shell 使用说明
+<script type="text/plain" id="docText"># micro:bit V2 BLE 键盘 + OLED Shell 使用说明
 
 基于标准 MicroPython nRF port（nRF52833 + S140 7.3.0）的定制固件，提供 BLE 键盘输入、OLED 显示、5×5 LED 矩阵、蜂鸣器、加速度计、麦克风等完整功能，并附带一个接近官方 micro:bit 的 Python 兼容层。
 
 **当前版本（2026-12-09 第十五次更新）**
 
-> **板上固件 = 已冻结的 `STABLE_20261209/`**（下条哈希）。源码树里另有 **ST7586S 驱动 + 渲染层泛化** 已改好并编译验证，但**尚未刷入**（缺 CS/DC/RST 接线），所以板上行为与冻结版完全一致。要启用见 8.1。
+> **板上固件 = 当前源码树编译版**（下条哈希 `42e29f8d…`，含 ST7586S 驱动 + 渲染层泛化 + 本轮显示/键盘修复，已刷入并实机验收）。最新冻结快照 `STABLE_20261209/` 的固件是上一轮 `904803a7…`（**不含**本轮改动），要回滚到它见该目录 `RESTORE.md`。
 
-- 固件：`microbit_port/microbit_v2_ble_hid_shell.hex`（已刷入板子，含 BLE 断线自动退出 REPL 兜底、Stop/Ctrl-C 安全修复、`~RUN~` 运行流程、`/flash/_r.py` 显式路径，以及**无屏 headless 模式**；1,216,500 字节，SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`；本轮已重编译重刷）
+- 固件：`microbit_port/microbit_v2_ble_hid_shell.hex`（已刷入板子，含 BLE 断线自动退出 REPL 兜底、Stop/Ctrl-C 安全修复、`~RUN~` 运行流程、`/flash/_r.py` 显式路径、**无屏 headless 模式**，以及本轮的显示脏页整页推送、清屏 92 µs、headless 循环节拍、键盘按下沿解码 + C 层 8 槽 FIFO；1,227,632 字节，SHA-256 `42e29f8d4cddc52767dd8bedc55f7ef250cfdc44eb08328e89133135eea428ad`，`text 290612`；本轮已重编译重刷并实机验收）
 - 手机 App：`nus-app-apk/app-debug.apk`（4,153,234 字节，工具条加「说明」按钮内嵌整份《使用说明》+ `NUS REPL ON` 归位消息栏；SHA-256 `282baf4e771961bc5fdaecba34ca95033b3bdb6ccfdcbd294eb6943c26ff993c`；源码 commit `7770eea`，Actions run `47965378969`）
 - 恢复固件：`microbit_port/RECOVERY_official_v2_firmware.hex`（官方原版，可随时刷回）
 
-> **已冻结稳定版（2026-12-09，用户实机验收通过后冻结）**：`microbit_port/STABLE_20261209/` 是**当前最新**的完整快照，固件与板子上现在这版**完全一致**（含无屏 headless 支持 `screen.py`，SHA-256 `904803a7…`），并含手机端 `APP.apk` + 11 个冻结 Python + 25 个改动 C 源码 + `SHA256SUMS.txt`（两列格式，`sha256sum -c` 可直接校验，39 个文件全部 OK）+ `RESTORE.md`。要回滚就按该目录 `RESTORE.md` 操作。
+> **已冻结稳定版（2026-12-09，用户实机验收通过后冻结）**：`microbit_port/STABLE_20261209/` 是**当前最新**的完整快照，固件为 `904803a7…`（含无屏 headless 支持 `screen.py`，但**不含**本轮的显示/键盘修复，与板上现在的 `42e29f8d…` 差一轮），并含手机端 `APP.apk` + 11 个冻结 Python + 25 个改动 C 源码 + `SHA256SUMS.txt`（两列格式，`sha256sum -c` 可直接校验，39 个文件全部 OK）+ `RESTORE.md`。要回滚就按该目录 `RESTORE.md` 操作。本轮改动后若要重新冻结，需按该目录流程重做快照。
 >
 > **上一版稳定包（2026-12-08）**：`microbit_port/STABLE_20261208/` 保留了问题 61 已验收、但**没有 `screen.py`** 的那一版（未接 OLED 时手机扫不到板子）。它的 `SHA256SUMS.txt` 是三列格式，`sha256sum -c SHA256SUMS.txt` 会把第三列当文件名而全部失败，校验要用 `awk '$1!="#"{print $1"  "$2}' SHA256SUMS.txt | sha256sum -c -`（实测 37 个文件全部 OK，快照本身完好）。
 >
@@ -578,9 +577,12 @@ screen.W, screen.H, screen.BPP   # 物理尺寸与每像素位数
 screen.STRIDE        # 页模式每页字节数（= W）：128 或 240
 screen.BUF_SIZE      # 帧缓冲总字节数：1024 或 4800
 screen.PAGES         # 行数 = H // 8：8 或 20
-screen.clear()       # 清帧缓冲
+screen.clear()       # 清帧缓冲（切片赋值，C 层一次 memset，不是 1024 次 Python 循环）
 screen.draw_screen() # 刷新到屏；无屏时 no-op
+screen.invalidate()  # 丢掉「屏上现在是什么」的缓存，下次 draw_screen() 整屏重画
 ```
+
+**脏页增量刷新（SSD1306）**：`draw_screen()` 会记住上一次推到屏上的 8 个页，逐页和帧缓冲比对，**只推真正变化的整页**。打一个字符通常只改 1~2 页，所以一次按键只推 1~2 页而不是 8 页。如果屏幕被外部改动过（自己直接操作过面板、或怀疑缓存与屏不一致），先调 `screen.invalidate()` 再 `draw_screen()` 即可强制整屏重画——正常用法不需要调它。**只支持整页推送**：实测这块模块对「部分列地址」的短 burst 会错位（文字右移、行首空白），驱动不做列级裁剪。ST7586S 走的是另一套裁剪：按**行**跳过「这一行和上帧一样且是空白」的行，`screen.invalidate()` 同样会清掉它的行缓存强制整屏重写（见 8.1）。实测数字与瓶颈分析见 8.0。
 
 写渲染代码时用 `screen.BUF_SIZE` / `screen.STRIDE` / `screen.PAGES` / `screen.W` / `screen.H`，**不要写死 1024 / 128 / 8**，否则换到 240×160 屏只会用到一小块区域。
 
@@ -960,6 +962,29 @@ print(screen.kind, screen.COLS, screen.ROWS)   # 'ssd1306' 21 8 / None 21 8
 ```
 
 `ssd1306` 模块仍然存在（`screen` 内部用它），仅在排查硬件时才直接引用，例如 12 节「OLED 不显示」里的 `ssd1306.i2c.scan()`。
+
+### 8.0 刷新开销与响应速度
+
+`screen.draw_screen()` 逐页（8 页）与上帧比对，**只推变化过的整页**；干净的页用一次 C 层 `memoryview` 比较跳过。板上实测（刷写后 REPL 直测，CPU 见下）：
+
+| 操作 | 实测 | 说明 |
+|---|---|---|
+| 推一整页（129 字节） | **9648 µs** | 约 75 µs/字节，这就是总线成本的量级 |
+| 整屏重画（8 页全脏） | **77.5 ms** | 16 次事务、1024 字节 |
+| 内容与上帧完全相同 | **0.79 ms** | 只有 8 次页级比对 |
+| 打字符后刷新（脏 1 页） | **11.0 ms** | 2 次事务；无脏页跳过时是 77.5 ms |
+| `gfx.clear()` + 刷新 | **6 ~ 12 ms** | 取决于多少页真的变了 |
+| `screen.clear()`（只清缓冲） | **92 µs** | 切片赋值；旧的 `for i in range(1024)` 写法要 **20.99 ms** |
+
+要点：
+
+- **不要手写逐字节清屏循环**，用 `screen.clear()` / `gfx.clear()`，它们在 C 层一次完成。
+- **不需要自己判断哪里变了**，`draw_screen()` 已经做了；也不需要为了提速跳过它。
+- 显示成本的天花板是 I2C 总线：本 port 的 `SoftI2C` **忽略 `freq=` 参数**（`ports/nrf/mphalport.h:105` 把 `mp_hal_delay_us_fast()` 定义成空宏，`extmod/machine_i2c.c:45` 传下去的 `us_delay` 被丢弃），实测 100 kHz 到 1 MHz 都是 9637 µs/页，完全一样。想再快只能改 C 层（补上 `mp_hal_delay_us_fast` 实现，或直接上硬件 TWIM）。
+- **CPU 已经是 64 MHz**，不是 16 MHz。用 DWT 周期计数器实测：180,012,370 cycles / 2,812,531 µs = **64.00 MHz**。`CLOCK->HFCLKSTAT` 读 0x0 只表示外部晶振 HFXO 没开——nRF52833 的内部 RC 振荡器本身就是 64 MHz。所以「请求 HFCLK 提速 4 倍」是不成立的，`sd_clock_hfclk_request()` 这条路没有收益，已撤销。
+- 千万别用 `uctypes` 直接写 `CLOCK->HFCLKSTART` 等寄存器：会绕过 SoftDevice 的时钟所有权，板子在打印 `SoftDevice enabled` 后卡死。
+- 也别构造硬件 `machine.I2C(0, ...)`：TWIM0 在无设备应答时走 `mp_event_wait_ms(1)` → `__WFI()`，会把 shell 直接挂死（需重新刷写才恢复）。
+
 
 ### 8.1 ST7586S 240×160 4 阶灰度屏（驱动已写好，等待接线）
 
@@ -1427,10 +1452,31 @@ while True:
 - 排查硬件时才直接引用驱动：`import ssd1306; print(ssd1306.i2c.scan())`，应返回 `[60]`
 - 若识别为 `False None`，`gfx` / `add_text` / `screen.draw_screen()` 仍是安全的空操作，程序不会崩，但屏幕上什么都没有
 
+### OLED 有字但错行、重叠、看起来「偏移」
+
+先分清是**整屏平移**还是**行错位**：
+
+- 行错位（文字落在错误的行上、互相重叠）——面板的**寻址模式**不对。本驱动 `draw_screen()` 每次推一整页并自带页地址命令 `0xB0|p`，配合 **page 寻址模式（`0x20 0x00`）**；horizontal/vertical 模式（`0x20 0x01/0x02`）会**忽略页地址命令**，页指针由内部自动递增决定，一旦跳页数据就落到别的行。`ssd1306.initialize()` 已固定发 `[0x20, 0x00]`，若你自己重发过 `0x20`，改回来即可。
+- **内容整体靠右、行首空白**（本项目实测出现过）——是驱动试图推「部分列区间」（`0x00`/`0x10` 列地址 + 短 burst）。这块模块对非 128 字节的列寻址 burst 会错位，驱动已回退为只推整页；自己写驱动时别用列级裁剪。
+- 整屏左右平移——是列偏移，检查 `0x00`/`0x10`（列地址低/高位）与面板实际宽度（部分 128×64 模块列偏移 2）。
+- 整屏上下平移——检查 `0xB0|p` 的页号与 `0xDA`（COM 硬件配置）是否匹配你的模块。
+
 ### 键盘输入报 invalid syntax
 
 - BLE 键盘快速输入长语句可能丢字符，改用 `recv()` 传文件后 `run()` 执行
 - 检查是否漏了括号/引号
+
+### 快打字出现重复字符（print 变 prinintnt）
+
+固件已双保险：
+
+- HID 报告按「按下沿」解码（`hid_host.keycode_to_chars()` 对照上一份报告的 keycode 集合，只输出新按下的键），自动重复与按住交错不再产生重复字符；
+- C 层通知缓冲是 **8 槽环形 FIFO**（`ble_drv.c`），两份通知挤在同一轮询间隔也不会互相覆盖；键盘断开时队列自动清空，重连不会重放旧按键。
+
+若仍有异常：
+
+- 重连键盘后可调 `hid_host.reset_state()` 清掉按键状态残留
+- 极端连打（每秒 10 键以上持续）超出 8 槽 + 20 ms 轮询吞吐时仍可能丢，此时把 `shell_main.py` 主循环的 `sleep_ms(20)` 调小（见 `项目总结.md` 问题 72）
 
 ### run() 报 invalid syntax
 
@@ -1560,7 +1606,7 @@ cd /c/Users/l/CodeBuddy/20261122143653
   microbit_port/microbit_v2_ble_hid_shell.hex
 ```
 
-输出应显示 `No address overlap - OK`。当前基准（`text 286564`）：应用 `0x027000 - 0x06D02B`（286,764 字节），合并后 hex 1,216,500 字节，SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`。
+输出应显示 `No address overlap - OK`。当前基准（`text 290612`）：应用 `0x027000 - 0x06DFFB`（290,812 字节），合并后 hex 1,227,632 字节，SHA-256 `42e29f8d4cddc52767dd8bedc55f7ef250cfdc44eb08328e89133135eea428ad`。
 
 刷机：把生成的 hex 复制为板子 DAPLink U 盘根目录下的 `MICROBIT.hex`（盘符通常是 `D:` 或 `E:`，本次实测为 `E:`）：
 
@@ -1605,8 +1651,8 @@ DAPLink 会消费 hex 并重新挂载；出现 `ASSERT.TXT`（`circ_buf.c:169`�
 ---
 
 文档生成日期：2026-11-27（含三轮审查修复问题 22-29 的同步更新）
-最后更新：2026-12-09（第十五次：**ST7586S 240×160 驱动写完并验证**（4 线 SPI、按用户给的边接口 P13/P14/P15 固定 SPI、渲染层已按后端泛化为 40×20 字符），**未刷板**、板上固件与 `STABLE_20261209/` 仍是 `904803a7…` 不变，接上 CS/DC/RST 后才启用，见 8.1；顺带修正 10 节「SPI 引脚固定 nRF 13/14/15」的旧错误。第十四次：已冻结最新稳定版 `STABLE_20261209/`，固件与板上完全一致、含无屏 headless 支持；并修好旧快照 `SHA256SUMS.txt` 三列格式导致 `sha256sum -c` 全部失败的问题。第十三次：无屏 headless 模式**用户实机验收通过**；`C:\msys64` 工具链已重新装回并全量重编译验证，见 13 节）
-固件版本：microbit_v2_ble_hid_shell.hex（SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`，本轮已重编译并刷入）
+最后更新：2026-12-10（第十六次：本轮固件修复（显示脏页整页推送、清屏 92 µs、headless 循环节拍、键盘按下沿解码 + C 层 8 槽 HVX FIFO）**已刷板并实机验收**，板上固件为 `42e29f8d…`（`text 290612`）；实测 CPU 64.00 MHz，`sd_clock_hfclk_request()` 无收益已撤销；ST7586S 已接 CS/DC/RST 实测。`STABLE_20261209/` 仍为上一轮 `904803a7…`，本轮尚未重新冻结。App 端新增**手机蓝牙未开启提示**：原生 App 连接前用 `BleClient.isEnabled()` 预检，未开则明确提示「这不是板子的问题」并给开启指引；浏览器路径无法预检，改在连接失败时识别蓝牙未开类错误给出同样提示。第十五次：**ST7586S 240×160 驱动写完并验证**（4 线 SPI、按用户给的边接口 P13/P14/P15 固定 SPI、渲染层已按后端泛化为 40×20 字符），见 8.1；顺带修正 10 节「SPI 引脚固定 nRF 13/14/15」的旧错误。第十四次：已冻结最新稳定版 `STABLE_20261209/`，含无屏 headless 支持；并修好旧快照 `SHA256SUMS.txt` 三列格式导致 `sha256sum -c` 全部失败的问题。第十三次：无屏 headless 模式**用户实机验收通过**；`C:\msys64` 工具链已重新装回并全量重编译验证，见 13 节）
+固件版本：microbit_v2_ble_hid_shell.hex（SHA-256 `42e29f8d4cddc52767dd8bedc55f7ef250cfdc44eb08328e89133135eea428ad`，本轮已重编译并刷入）
 App 版本：nus-app-apk/app-debug.apk（4,153,234 字节，SHA-256 `282baf4e771961bc5fdaecba34ca95033b3bdb6ccfdcbd294eb6943c26ff993c`，commit `7770eea`，Actions run `47965378969`）
 </script>
 
@@ -1759,11 +1805,24 @@ function onNotify(event) {
 async function doConnect() {
   if (!bleAvailable) { log('蓝牙不可用。\n'); return; }
   if (connected) { log('已连接。\n'); return; }
+  const nativeAdapter = window.NUSAdapter && window.NUSAdapter.native ? window.NUSAdapter : null;
+  // Pre-check the phone's radio: with Bluetooth off the scanner simply finds
+  // nothing, which looks exactly like a broken board.
+  if (nativeAdapter && typeof nativeAdapter.isBluetoothEnabled === 'function') {
+    let on = null;
+    try { on = await nativeAdapter.isBluetoothEnabled(); } catch (e) {}
+    if (on === false) {
+      statusOverride = { text: '手机蓝牙未开启', cls: 'err' };
+      renderUI();
+      log('\n【蓝牙未开启】手机蓝牙没有打开，所以搜不到 micro:bit——这不是板子的问题。\n' +
+          '  请下拉通知栏打开「蓝牙」，或到 设置 → 蓝牙 中开启后重试；\n' +
+          '  同时确认板子已上电、正在广播。\n');
+      return;
+    }
+  }
   try {
-    const ble = (window.NUSAdapter && window.NUSAdapter.native)
-      ? window.NUSAdapter : navigator.bluetooth;
-    const opts = (window.NUSAdapter && window.NUSAdapter.native)
-      ? {} : { filters: [{ services: [SERVICE_UUID] }] };
+    const ble = nativeAdapter ? nativeAdapter : navigator.bluetooth;
+    const opts = nativeAdapter ? {} : { filters: [{ services: [SERVICE_UUID] }] };
     device = await ble.requestDevice(opts);
     device.addEventListener('gattserverdisconnected', onDisconnected);
     const server = await device.gatt.connect();
@@ -1779,7 +1838,16 @@ async function doConnect() {
   } catch (e) {
     statusOverride = { text: '连接失败', cls: 'err' };
     renderUI();
-    log('\n[连接失败: ' + e.message + ']\n');
+    const raw = String((e && e.message) || e || '');
+    log('\n[连接失败: ' + raw + ']\n');
+    // Web Bluetooth cannot pre-check the radio, so recognise its "off" errors.
+    if (/not available|GATT_ERROR|Bluetooth not enabled|adapter/i.test(raw)) {
+      log('【提示】这通常是因为手机/电脑的蓝牙没有开启，或蓝牙权限被拒绝——' +
+          '请先打开系统蓝牙再点「连接」。\n');
+    } else if (/cancel|abort|no device/i.test(raw)) {
+      log('【提示】设备列表里没有板子：确认板子已上电在广播、蓝牙已开启，' +
+          '如果之前配对过请先在系统里忽略该设备。\n');
+    }
   }
 }
 
