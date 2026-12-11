@@ -171,21 +171,26 @@
   <div id="docbody"></div>
 </div>
 
-<script type="text/plain" id="docText"># micro:bit V2 BLE 键盘 + OLED Shell 使用说明
+<script type="text/plain" id="docText"># micro:bit V2 BLE 键盘 + 屏幕 Shell 使用说明
 
-基于标准 MicroPython nRF port（nRF52833 + S140 7.3.0）的定制固件，提供 BLE 键盘输入、OLED 显示、5×5 LED 矩阵、蜂鸣器、加速度计、麦克风等完整功能，并附带一个接近官方 micro:bit 的 Python 兼容层。
+基于标准 MicroPython nRF port（nRF52833 + S140 7.3.0）的定制固件，提供 BLE 键盘输入、屏幕显示（当前为 ST7586S 3.5 寸灰度屏，OLED 可换回）、5×5 LED 矩阵、蜂鸣器、加速度计、麦克风等完整功能，并附带一个接近官方 micro:bit 的 Python 兼容层。
 
-**当前版本（2026-12-09 第十五次更新）**
+**当前版本（2026-12-12 第二十四次更新）**
 
-> **板上固件 = 当前源码树编译版**（下条哈希 `42e29f8d…`，含 ST7586S 驱动 + 渲染层泛化 + 本轮显示/键盘修复，已刷入并实机验收）。最新冻结快照 `STABLE_20261209/` 的固件是上一轮 `904803a7…`（**不含**本轮改动），要回滚到它见该目录 `RESTORE.md`。
+> ⚠️ **板上固件与工作区已同步，但比冻结版领先四轮**：板上现在跑的是工作区 `microbit_port/microbit_v2_ble_hid_shell.hex`（1,241,256 字节，SHA-256 `ae3705ad846e704b2a34adb3f10a6eeffcb43e8617757262e08331f18e58a4a1`，`text 295544`，新增 **ST7586S C 后端 `st7586s_hw`**（含 **3 线串行模式**——转接板实物无 D/C 引出脚）+ 厂商实测 VOP/BIAS + **C 层 PWM 背光调光（`set_backlight(0.0~1.0)`，上电默认 0.15）**+ **`set_gray()` 灰度级数 API**+ **ST7586S 像素宽高比补偿（`gfx.ASPECT`，圆/45°线已实机验收）**，并把 **`/flash` 从 64K 缩到 32K 换出 32K 代码区**；**引脚已按用户实际接线填好**（CS=10/P8、RST=9/P9、BLK=12/P12、DC=None），屏接上电即激活 ST7586S 后端，OLED 需拔掉才不会被双接）。已冻结的 `STABLE_20261210/` 仍是 `42e29f8d…`（`text 290612`，**不含** C 后端与 PWM 调光，且文件系统区是 64K）——本轮改动**尚未重冻结**（显示/灰度/调光均已实机确认）。**注意**：刷本版会让板上旧的用户 `.py` 全部失效，要重新传；回滚到已验收版就刷 `STABLE_20261210/FIRMWARE.hex`（同时会把 `_fs_size` 退回 64K 才与工作区源码一致）。
 
-- 固件：`microbit_port/microbit_v2_ble_hid_shell.hex`（已刷入板子，含 BLE 断线自动退出 REPL 兜底、Stop/Ctrl-C 安全修复、`~RUN~` 运行流程、`/flash/_r.py` 显式路径、**无屏 headless 模式**，以及本轮的显示脏页整页推送、清屏 92 µs、headless 循环节拍、键盘按下沿解码 + C 层 8 槽 FIFO；1,227,632 字节，SHA-256 `42e29f8d4cddc52767dd8bedc55f7ef250cfdc44eb08328e89133135eea428ad`，`text 290612`；本轮已重编译重刷并实机验收）
-- 手机 App：`nus-app-apk/app-debug.apk`（4,153,234 字节，工具条加「说明」按钮内嵌整份《使用说明》+ `NUS REPL ON` 归位消息栏；SHA-256 `282baf4e771961bc5fdaecba34ca95033b3bdb6ccfdcbd294eb6943c26ff993c`；源码 commit `7770eea`，Actions run `47965378969`）
+> **板上固件（已验收版）= 已冻结的 `STABLE_20261210/`**（哈希 `42e29f8d…`，含 ST7586S Python 驱动 + 渲染层泛化 + 显示/键盘修复，已刷入并实机验收后冻结）。旧快照 `STABLE_20261209/` 是上一轮 `904803a7…`（**不含**那轮改动），要回滚见其 `RESTORE.md`。
+
+- 固件（工作区 = 板上，未冻结）：`microbit_port/microbit_v2_ble_hid_shell.hex`，1,241,256 字节，SHA-256 `ae3705ad846e704b2a34adb3f10a6eeffcb43e8617757262e08331f18e58a4a1`，`text 295544 / data 220 / bss 4188`，应用在 `0x027000 - 0x06F353`（295,764 字节），到文件系统起点 `0x078000` 余量 **36,012 字节**（文件系统区已由默认 64K 缩到 32K，见 13 节）；较冻结版新增 ST7586S C 后端（`modst7586s.c` → `st7586s_hw`，含 3 线模式 + PWM2 背光调光 + `set_gray()`）、宽高比补偿与例程。已刷入板子，板上 `screen.kind == 'st7586s'`（引脚已填，接屏即激活）、`BLK_ON == 0.15`。
+- 固件（已冻结验收版）：`microbit_port/STABLE_20261210/FIRMWARE.hex`，1,227,632 字节，SHA-256 `42e29f8d4cddc52767dd8bedc55f7ef250cfdc44eb08328e89133135eea428ad`，`text 290612`（含 BLE 断线自动退出 REPL 兜底、Stop/Ctrl-C 安全修复、`~RUN~` 运行流程、`/flash/_r.py` 显式路径、**无屏 headless 模式**、显示脏页整页推送、清屏 92 µs、headless 循环节拍、键盘按下沿解码 + C 层 8 槽 FIFO）
+- 手机 App：`nus-app-apk/app-debug.apk`（4,168,333 字节，**新增手机蓝牙未开启提示**（原生 `BleClient.isEnabled()` 预检 + 浏览器失败文案识别）、内嵌最新《使用说明》；SHA-256 `de333feb4a693942bd5ce3744b8d276f4d3dead9939b7560f64fede3e525587b`；源码 commit `634dd3a`，Actions run `48499850792`）
 - 恢复固件：`microbit_port/RECOVERY_official_v2_firmware.hex`（官方原版，可随时刷回）
 
-> **已冻结稳定版（2026-12-09，用户实机验收通过后冻结）**：`microbit_port/STABLE_20261209/` 是**当前最新**的完整快照，固件为 `904803a7…`（含无屏 headless 支持 `screen.py`，但**不含**本轮的显示/键盘修复，与板上现在的 `42e29f8d…` 差一轮），并含手机端 `APP.apk` + 11 个冻结 Python + 25 个改动 C 源码 + `SHA256SUMS.txt`（两列格式，`sha256sum -c` 可直接校验，39 个文件全部 OK）+ `RESTORE.md`。要回滚就按该目录 `RESTORE.md` 操作。本轮改动后若要重新冻结，需按该目录流程重做快照。
+> **已冻结稳定版（2026-12-10，用户实机验收通过后冻结）**：`microbit_port/STABLE_20261210/` 是**当前最新**的完整快照，固件与板子上现在这版**完全一致**（`42e29f8d…`，`text 290612`，含显示脏页整页推送、清屏 92 µs、headless 循环节拍、键盘按下沿解码 + C 层 8 槽 HVX FIFO、ST7586S 完整驱动），并含手机端 `APP.apk`（`de333feb…`，含蓝牙未开启提示）+ 11 个冻结 Python + 25 个改动 C 源码 + `SHA256SUMS.txt`（两列格式，`sha256sum -c` 可直接校验，39 个文件全部 OK）+ `RESTORE.md`。要回滚就按该目录 `RESTORE.md` 操作。
 >
-> **上一版稳定包（2026-12-08）**：`microbit_port/STABLE_20261208/` 保留了问题 61 已验收、但**没有 `screen.py`** 的那一版（未接 OLED 时手机扫不到板子）。它的 `SHA256SUMS.txt` 是三列格式，`sha256sum -c SHA256SUMS.txt` 会把第三列当文件名而全部失败，校验要用 `awk '$1!="#"{print $1"  "$2}' SHA256SUMS.txt | sha256sum -c -`（实测 37 个文件全部 OK，快照本身完好）。
+> **上一版稳定包（2026-12-09）**：`microbit_port/STABLE_20261209/` 固件为 `904803a7…`（含无屏 headless 支持 `screen.py`，但**不含** 12-10 轮的显示/键盘修复与 ST7586S 驱动），APP 为 `282baf4e…`。同样 39 文件两列清单，校验通过。
+>
+> **更早的稳定包（2026-12-08）**：`microbit_port/STABLE_20261208/` 保留了问题 61 已验收、但**没有 `screen.py`** 的那一版（未接 OLED 时手机扫不到板子）。它的 `SHA256SUMS.txt` 是三列格式，`sha256sum -c SHA256SUMS.txt` 会把第三列当文件名而全部失败，校验要用 `awk '$1!="#"{print $1"  "$2}' SHA256SUMS.txt | sha256sum -c -`（实测 37 个文件全部 OK，快照本身完好）。
 >
 > **更早的稳定恢复版（2026-12-07）**：`microbit_port/RECOVERY_STABLE_20261207/` 是更早一轮实机验证稳定后冻结的旧快照（旧 UI、旧固件）。与官方原版恢复固件的区别见其 `RESTORE.md`。四个快照用途不同，都保留、不要互相覆盖。
 
@@ -207,7 +212,10 @@
    - [7.1.1 screen（显示抽象层，含无屏模式）](#711-screen显示抽象层含无屏模式)
    - [7.11.5 当前版本变化与验收状态](#7115-当前版本变化与验收状态)
 8. [屏幕直接控制（screen 抽象层）](#8-屏幕直接控制screen-抽象层)
-9. [OLED 绘图 API（gfx）](#9-oled-绘图-apigfx)
+   - [8.0 刷新开销与响应速度](#80-刷新开销与响应速度)
+   - [8.1 ST7586S 240×160 4 阶灰度屏](#81-st7586s-240160-4-阶灰度屏35-寸-tsf8g1214fpc-a1-e已接线点亮)
+   - [8.2 屏幕示例程序（完整可运行）](#82-屏幕示例程序完整可直接复制运行)
+9. [绘图 API（gfx）](#9-绘图-apigfx)
 10. [machine 底层 API](#10-machine-底层-api)
 11. [示例代码](#11-示例代码)
 12. [故障排除](#12-故障排除)
@@ -256,7 +264,9 @@ Button A held: skipping shell, entering REPL
 
 ## 2. 硬件与引脚映射
 
-### OLED（SSD1306 128×64）
+### OLED（SSD1306 128×64，当前未接）
+
+当前板上接的是 3.5 寸 ST7586S 屏（见 2.1 / 8.1）；下面是 OLED 的接法，换回 OLED 时用。
 
 - 接在 micro:bit **P19/P20**（nRF P0.26=SCL / P1.00=SDA）
 - I2C 7 位地址 `0x3C`（如果设备写的是 `0x78`，那是 8 位写地址，右移一位即可）
@@ -325,7 +335,7 @@ OLED 上会显示 `> print(1+2)` 和结果 `3`。
 ```
 for i in range(3):
 print(i)
-<空行>
+<blank line>
 ```
 
 输出 `0 1 2`。嵌套块会自动增加缩进。
@@ -352,7 +362,7 @@ shell 的命名空间里有：`print`（输出到 OLED）、`save`、`cls`、`ls
 ```
 def add(a, b):
 return a + b
-<空行>
+<blank line>
 print(add(2, 3))
 ```
 
@@ -415,7 +425,7 @@ Ctrl / Alt 组合键不会往编辑行插入字符（可以安全使用快捷键
 
 ### 触摸板鼠标模式
 
-HB168 键盘带触摸板，可当作 OLED 绘图板使用。在 shell 里输入：
+HB168 键盘带触摸板，可当作屏幕绘图板使用。在 shell 里输入：
 
 ```
 mouse()
@@ -436,15 +446,15 @@ mouse()
 命令行逐行写代码不方便时，用全屏编辑器：
 
 ```
-edit(a.py)         # 打开（或新建）a.py 并进入编辑器
+edit(a.py)         # Open (or create) a.py and enter the editor
 ```
 
 **屏幕布局**（21 列 × 8 行）：
 
 ```
-第0行   a.py* I 3:12      ← 文件名 / *未保存 / I插入或C命令 / 行:列
-第1-6行 代码内容（6 行可见，长行自动横向滚动）
-第7行   操作提示 / 消息
+row 0   a.py* I 3:12      <- filename / *unsaved / I=insert or C=command / line:col
+row 1-6 code content (6 lines visible, long lines scroll horizontally)
+row 7   hint / message
 ```
 
 第 7 行提示按模式显示（21 列屏幕上完整可见）：
@@ -507,7 +517,7 @@ edit(a.py)         # 打开（或新建）a.py 并进入编辑器
 板子上输入 `recv(name.py)` 后，电脑执行：
 
 ```bash
-# 需要 pyserial，因此用工作区 venv（见 13.1）；PYTHONPATH= 清掉编辑器注入的 shim
+# Needs pyserial, so use the workspace venv (see 13.1); PYTHONPATH= clears the editor-injected shim
 PYTHONPATH= /c/Users/l/CodeBuddy/20261122143653/.tools/venv-hex/bin/python \
   /c/Users/l/CodeBuddy/20261122143653/microbit_port/send_file.py "C:\path\to\file.py"
 ```
@@ -521,8 +531,8 @@ PYTHONPATH= /c/Users/l/CodeBuddy/20261122143653/.tools/venv-hex/bin/python \
 ### 传完后
 
 ```
-cat(a.py)      # 查看内容
-run(a.py)      # 执行
+cat(a.py)      # Show contents
+run(a.py)      # Execute
 ```
 
 注意：如果程序里有 `while True` 死循环，会占用 shell（键盘输入失效），按 **A 键复位**退出。
@@ -538,20 +548,20 @@ run(a.py)      # 执行
 ```python
 import microbit
 
-microbit.display.clear()                    # 清屏（切换图案前手动调用）
-microbit.display.set_pixel(2, 2, 1)         # 点亮 (x=2, y=2)，坐标 0-4
-microbit.display.get_pixel(2, 2)            # 读取像素
-microbit.display.show(microbit.Image.HEART) # 显示内置图案（Image 会覆盖全部 25 点）
-microbit.display.scroll('Hello')            # 逐字符静态显示
-microbit.display.scroll('Hi', 1000)         # 每字符显示 1000ms
-microbit.display.hold(3000)                 # 保持当前图案显示 3 秒（REPL 用）
+microbit.display.clear()                    # Clear screen (call manually before switching images)
+microbit.display.set_pixel(2, 2, 1)         # Light pixel (x=2, y=2), coords 0-4
+microbit.display.get_pixel(2, 2)            # Read pixel
+microbit.display.show(microbit.Image.HEART) # Show built-in image (Image overwrites all 25 dots)
+microbit.display.scroll('Hello')            # Show characters one at a time
+microbit.display.scroll('Hi', 1000)         # 1000ms per character
+microbit.display.hold(3000)                 # Hold current image 3s (REPL use)
 ```
 
 **清屏语义**：`set_pixel()` 和 `show()` 都**不自动清屏**——它们只修改/覆盖 framebuffer 里对应的像素。切换图案或画单点前需手动 `display.clear()`：
 
 ```python
 microbit.display.clear()
-microbit.display.set_pixel(2, 2, 1)   # 现在只有 (2,2) 一个点亮
+microbit.display.set_pixel(2, 2, 1)   # Now only (2,2) is lit
 ```
 
 **LED 扫描由 C 层 TIMER2 中断驱动**（`display` C 模块），在 shell 和 REPL 里都**自动持续刷新**——`show()` 后图案一直亮着，不需要 `hold()` 或手动 tick。`hold(ms)` 保留仅为 API 兼容（内部就是普通 sleep）。`import microbit` 时自动启动扫描；`display.tick()` 变成空操作（兼容旧代码）。
@@ -565,21 +575,21 @@ microbit.display.set_pixel(2, 2, 1)   # 现在只有 (2,2) 一个点亮
 `screen` 在 import 时自动探测屏幕，按顺序选择后端：
 
 1. **SSD1306**（I2C P19/P20，地址 0x3C）— 当前板载 OLED，128×64、21 列 × 8 行字符布局。
-2. **ST7586S**（4 线 SPI）— 驱动已写好：240×160、4 阶灰度，40 列 × 20 行字符布局。**当前未激活**：SPI 总线已按你给的边接口 P13/P14/P15（= nRF P0.17/P0.01/P0.13）固定，但 `CS_PIN` / `DC_PIN` / `RST_PIN` 仍是 `None`，`probe()` 因此返回 False，行为与无屏时完全一致。接线后只在 `st7586s.py` 顶部填三个控制脚即可启用，shell 代码不用动（详见 8.1）。
+2. **ST7586S**（3 线 SPI，9 位帧）— 驱动已写好并按手上这块 3.5 寸面板的厂商资料校正过参数：240×160、4 阶灰度，40 列 × 20 行字符布局，推屏走 C 后端（`st7586s_hw`，含 3 线位流打包）。**引脚已按实际接线填好**：SPI 走边接口 P13/P15（+ P14 占位），`CS_PIN = 10`(P8)、`RST_PIN = 9`(P9)、`BLK_PIN = 12`(P12)、`DC_PIN = None`（转接板实物无 D/C 引出脚 → 3 线模式）。接上屏即激活（板上实测 `kind st7586s`、40×20）；同时接着 OLED 时 OLED 优先。详见 8.1。
 3. **null 后端** — 没接任何屏幕时使用，提供 1024 字节 scratch buffer 和空 `draw_screen()`，渲染代码照常运行但不往硬件写。
 
 ```python
 import screen
-screen.has_display   # True = 有屏；False = 无屏（headless）
+screen.has_display   # True = display present; False = headless
 screen.kind          # 'ssd1306' / 'st7586s' / None
-screen.COLS, screen.ROWS   # 字符布局（SSD1306 为 21 / 8；ST7586S 为 40 / 20）
-screen.W, screen.H, screen.BPP   # 物理尺寸与每像素位数
-screen.STRIDE        # 页模式每页字节数（= W）：128 或 240
-screen.BUF_SIZE      # 帧缓冲总字节数：1024 或 4800
-screen.PAGES         # 行数 = H // 8：8 或 20
-screen.clear()       # 清帧缓冲（切片赋值，C 层一次 memset，不是 1024 次 Python 循环）
-screen.draw_screen() # 刷新到屏；无屏时 no-op
-screen.invalidate()  # 丢掉「屏上现在是什么」的缓存，下次 draw_screen() 整屏重画
+screen.COLS, screen.ROWS   # Character layout (SSD1306 21/8; ST7586S 40/20)
+screen.W, screen.H, screen.BPP   # Physical size and bits per pixel
+screen.STRIDE        # Bytes per page in page mode (= W): 128 or 240
+screen.BUF_SIZE      # Total framebuffer bytes: 1024 or 4800
+screen.PAGES         # Pages = H // 8: 8 or 20
+screen.clear()       # Clear framebuffer (slice assign, one C memset, not a 1024-iteration Python loop)
+screen.draw_screen() # Push to screen; no-op when headless
+screen.invalidate()  # Drop the "what is on screen" cache; next draw_screen() repaints everything
 ```
 
 **脏页增量刷新（SSD1306）**：`draw_screen()` 会记住上一次推到屏上的 8 个页，逐页和帧缓冲比对，**只推真正变化的整页**。打一个字符通常只改 1~2 页，所以一次按键只推 1~2 页而不是 8 页。如果屏幕被外部改动过（自己直接操作过面板、或怀疑缓存与屏不一致），先调 `screen.invalidate()` 再 `draw_screen()` 即可强制整屏重画——正常用法不需要调它。**只支持整页推送**：实测这块模块对「部分列地址」的短 burst 会错位（文字右移、行首空白），驱动不做列级裁剪。ST7586S 走的是另一套裁剪：按**行**跳过「这一行和上帧一样且是空白」的行，`screen.invalidate()` 同样会清掉它的行缓存强制整屏重写（见 8.1）。实测数字与瓶颈分析见 8.0。
@@ -593,20 +603,20 @@ screen.invalidate()  # 丢掉「屏上现在是什么」的缓存，下次 draw_
 ### 7.2 Image 内置图案
 
 ```python
-Image.HEART         # 心形
-Image.HEART_SMALL   # 小心形
-Image.HAPPY         # 笑脸
-Image.SAD           # 哭脸
-Image.SMILE         # 同 HAPPY
-Image.FROWN         # 同 SAD
-Image.YES           # 对勾
-Image.NO            # 叉
-Image.TRIANGLE      # 三角形
-Image.DIAMOND       # 菱形
-Image.SQUARE        # 方形
-Image.SQUARE_SMALL  # 小方形
-Image.CHESSBOARD    # 棋盘
-Image.ALL_CLOCKS    # 单点时钟
+Image.HEART         # Heart
+Image.HEART_SMALL   # Small heart
+Image.HAPPY         # Happy face
+Image.SAD           # Sad face
+Image.SMILE         # Same as HAPPY
+Image.FROWN         # Same as SAD
+Image.YES           # Check mark
+Image.NO            # Cross
+Image.TRIANGLE      # Triangle
+Image.DIAMOND       # Diamond
+Image.SQUARE        # Square
+Image.SQUARE_SMALL  # Small square
+Image.CHESSBOARD    # Chessboard
+Image.ALL_CLOCKS    # Single-dot clock
 ```
 
 自定义图案（字符串，'1'=亮，'0'=灭）：
@@ -627,18 +637,18 @@ Image 对象方法：`set_pixel(x, y, v)` / `get_pixel(x, y)`。
 ### 7.3 button_a / button_b
 
 ```python
-microbit.button_a.is_pressed()   # 当前是否按住，返回 True/False
-microbit.button_a.was_pressed()  # 自上次调用以来是否按下过
-microbit.button_a.get_presses()  # 返回按下次数并清零
+microbit.button_a.is_pressed()   # Currently held down, returns True/False
+microbit.button_a.was_pressed()  # Pressed since last call
+microbit.button_a.get_presses()  # Return press count and reset
 microbit.button_b.is_pressed()
 ```
 
 ### 7.4 music（蜂鸣器）
 
 ```python
-microbit.music.play('A', 500)    # 播放 440Hz 500ms
+microbit.music.play('A', 500)    # Play 440Hz for 500ms
 microbit.music.play('C#', 200)
-microbit.music.stop()            # 停止
+microbit.music.stop()            # Stop
 ```
 
 音符：C C# D D# E F F# G G# A A# B（大写），频率表 523~988Hz。
@@ -648,10 +658,10 @@ microbit.music.stop()            # 停止
 ### 7.5 accelerometer（加速度计）
 
 ```python
-microbit.accelerometer.get_x()        # X 轴，milli-g
-microbit.accelerometer.get_y()        # Y 轴
-microbit.accelerometer.get_z()        # Z 轴
-microbit.accelerometer.get_values()   # (x, y, z) 元组
+microbit.accelerometer.get_x()        # X axis, milli-g
+microbit.accelerometer.get_y()        # Y axis
+microbit.accelerometer.get_z()        # Z axis
+microbit.accelerometer.get_values()   # (x, y, z) tuple
 microbit.accelerometer.whoami()       # 0x33 = LSM303AGR
 ```
 
@@ -660,10 +670,10 @@ microbit.accelerometer.whoami()       # 0x33 = LSM303AGR
 ### 7.6 compass（罗盘 / 磁力计）
 
 ```python
-microbit.compass.get_x() / get_y() / get_z()   # 磁场强度原始值
-microbit.compass.get_values()                  # (x, y, z) 元组
-microbit.compass.heading()                     # 方位角 0-360 度
-microbit.compass.whoami()                      # 0x40 = LSM303AGR 磁力计
+microbit.compass.get_x() / get_y() / get_z()   # Raw magnetic field values
+microbit.compass.get_values()                  # (x, y, z) tuple
+microbit.compass.heading()                     # Heading 0-360 degrees
+microbit.compass.whoami()                      # 0x40 = LSM303AGR magnetometer
 ```
 
 与加速度计共用 LSM303AGR 芯片，内部 I2C 地址 0x1E。`heading()` 用 X/Y 磁场计算方位，需要远离铁磁性物体并做校准才准确。
@@ -671,7 +681,7 @@ microbit.compass.whoami()                      # 0x40 = LSM303AGR 磁力计
 ### 7.7 thermometer（内部温度）
 
 ```python
-microbit.thermometer.temperature()    # 摄氏度，如 22.75
+microbit.thermometer.temperature()    # Degrees Celsius, e.g. 22.75
 ```
 
 读取 nRF52833 片内温度传感器（不是外接芯片），读数受芯片自热影响，接近 CPU 温度。
@@ -679,9 +689,9 @@ microbit.thermometer.temperature()    # 摄氏度，如 22.75
 ### 7.8 microphone（麦克风）
 
 ```python
-microbit.microphone.calibrate()       # 安静时校准零点（建议先调用）
-microbit.microphone.level()           # 音量 0-255
-microbit.microphone.sound_level()     # 别名
+microbit.microphone.calibrate()       # Calibrate zero point in quiet (call first)
+microbit.microphone.level()           # Sound level 0-255
+microbit.microphone.sound_level()     # Alias
 ```
 
 模块 import 时会自动拉高 RUN_MIC(P0.20) 使能麦克风。软件增益 + 基线扣除，说话时 level() 会有明显变化。
@@ -689,10 +699,10 @@ microbit.microphone.sound_level()     # 别名
 ### 7.9 延时函数
 
 ```python
-microbit.sleep(1000)      # 1000ms，延时期间保持 LED 矩阵刷新
-microbit.sleep_ms(500)    # 同上
-microbit.sleep_us(100)    # 100 微秒
-microbit.running_time()   # 开机以来的毫秒数
+microbit.sleep(1000)      # 1000ms; LED matrix keeps refreshing during delay
+microbit.sleep_ms(500)    # Same as above
+microbit.sleep_us(100)    # 100 microseconds
+microbit.running_time()   # Milliseconds since power-on
 ```
 
 如果程序里有 LED 图案在显示，推荐用 `microbit.sleep()` 而不是 `time.sleep_ms()`，否则 LED 会闪断。
@@ -715,9 +725,9 @@ microbit.pin20  # P1.00 (I2C SDA)
 这些是 `machine.Pin` 对象，用 `value()` 读写（不是官方固件的 `read_digital()`）：
 
 ```python
-microbit.pin0.value()          # 读，返回 0/1
-microbit.pin0.value(1)         # 写高电平
-microbit.pin0.value(0)         # 写低电平
+microbit.pin0.value()          # Read, returns 0/1
+microbit.pin0.value(1)         # Write high
+microbit.pin0.value(0)         # Write low
 ```
 
 `pin13` / `pin14` / `pin15`（边接口 P13/P14/P15 = nRF P0.17/P0.01/P0.13）正是 ST7586S 屏用的三根 SPI 线（见 8.1）；接了那块屏就不要再把它们当普通 GPIO 用。
@@ -739,13 +749,13 @@ shell 启动时会自动开启 Nordic UART Service（NUS），OLED 显示 `NUS r
 ```python
 import nus
 
-nus.recv()              # 读取手机发来的字节（无数据返回 None，读后清空）
-nus.send('Hello phone') # 发字符串给手机（需手机先订阅 TX notify，按 20 字节自动分包）
-nus.send(b'\x01\x02')   # 也可发字节
-nus.connected()         # 手机是否真的连上了（True = 已连接）
-nus.tx_subscribed()     # 手机是否已订阅 TX notify（订阅后 send 才能成功）
-nus.advertising()       # NUS 服务是否已启动广播
-nus.start() / nus.stop()# 启动 / 停止（shell 启动时已自动 start）
+nus.recv()              # Read bytes from phone (None if none; cleared after read)
+nus.send('Hello phone') # Send string to phone (needs TX notify subscribed; auto-split 20-byte chunks)
+nus.send(b'\x01\x02')   # Bytes can also be sent
+nus.connected()         # Is the phone really connected (True = connected)
+nus.tx_subscribed()     # Has phone subscribed TX notify (send works only after subscribing)
+nus.advertising()       # Is NUS service advertising
+nus.start() / nus.stop()# Start / stop (shell calls start automatically at boot)
 ```
 
 **手机端必须启用 TX notify 订阅才能收到板子发送的数据**：nRF Connect 里连接 `microbit` → 展开 NUS 服务 `6e400001` → TX 特征 `6e400003` → 点 notify 订阅图标。未订阅时 `nus.send()` 会抛 `OSError("TX notify not subscribed...")`（底层 `0x3401 = BLE_ERROR_GATTS_SYS_ATTR_MISSING`）。`Characteristic.get_handles()` 返回 `(value_handle, cccd_handle)` 供诊断。
@@ -814,8 +824,8 @@ import nus; print(nus.recv())
 
 ```bash
 cd /c/Users/l/CodeBuddy/20261122143653/web
-/c/msys64/usr/bin/python3 serve.py 8443          # HTTPS（默认）
-# 或： python3 serve.py http 8080                # 仅 localhost 的 HTTP
+/c/msys64/usr/bin/python3 serve.py 8443          # HTTPS (default)
+# Or: python3 serve.py http 8080                # HTTP, localhost only
 ```
 
 首次运行自动用 openssl 生成自签证书（`cert.pem`/`key.pem`，10 年有效）。
@@ -849,14 +859,16 @@ cd /c/Users/l/CodeBuddy/20261122143653/web
 
 **当前版本 vs 已冻结的稳定版**
 
-| 项目 | 当前版本（已刷入板子） | **最新稳定版 `STABLE_20261209/`**（已冻结） | 上一版稳定 `STABLE_20261208/` | 更早 `RECOVERY_STABLE_20261207/` |
+| 项目 | 当前版本（已刷入板子） | **最新稳定版 `STABLE_20261210/`**（已冻结） | 上一版稳定 `STABLE_20261209/` | 更早 `STABLE_20261208/` / `RECOVERY_STABLE_20261207/` |
 |---|---|---|---|---|
-| 固件 | 无屏 headless 版，SHA-256 `904803a7f226980c924b0f874539e5c2ff149898953a698697ffe492a2a373ee`（含 `screen.py`；本轮新刷） | **与当前板子固件完全一致**，SHA-256 `904803a7…`（1,216,500 字节，`text 286564`） | 含 Stop 断连修复，但**没有 `screen.py`**，SHA-256 `1ddfde406070c9c8dcf90a22d0650f4970923b5d55988c3949f03e094545e5c8` | `FIRMWARE.hex`（SHA-256 `7fcbe74425120cf296558a6a830214015539876a748a47ff0972489df452fabc`） |
-| 手机 App | `nus-app-apk/app-debug.apk`（4,153,234 字节，20 行编辑区 + 等分终端区 + 打开/保存/运行/停止/说明 + 3 行消息栏 + 内置说明，commit `7770eea`，run `47965378969`） | 同左（`APP.apk` 与 `STABLE_20261208` 的 APK 相同，本轮未改前端） | 同左（App 未随该轮固件变化） | `APP.apk`（旧界面，commit `47d4f33`） |
-| 状态 | 问题 61 + **问题 62 无屏模式均已实机验收通过（用户确认）** | **2026-12-09 冻结**，对应问题 61/62 已验收状态 | 用户实机验收通过（问题 61） | 用户实机确认「稳定」的**上一版** |
-| 快照内容 | — | 39 个文件：`FIRMWARE.hex` + `APP.apk` + 11 个 `frozen_python/` + 25 个 `c_sources/` + `SHA256SUMS.txt`（两列格式，`sha256sum -c` 全部 OK）+ `RESTORE.md` | 37 个文件；清单原本是三列格式（`sha256sum -c` 会把字节数当文件名），2026-12-09 已重新生成成两列格式并校验通过，三列原件保留为 `SHA256SUMS.3col.bak` | 旧格式 |
+| 固件 | 显示/键盘修复版，SHA-256 `42e29f8d4cddc52767dd8bedc55f7ef250cfdc44eb08328e89133135eea428ad`（1,227,632 字节，`text 290612`） | **与当前板子固件完全一致**，同一哈希 | `904803a7…`（1,216,500 字节，`text 286564`，无屏 headless） | `1ddfde40…`（无 `screen.py`）/ `7fcbe744…` |
+| 手机 App | `nus-app-apk/app-debug.apk`（4,168,333 字节，**新增蓝牙未开启提示** + 内嵌最新《使用说明》，commit `634dd3a`，run `48499850792`，SHA-256 `de333feb…`） | **同左**，`APP.apk` 与 `nus-app-apk/app-debug.apk` 逐字节相同 | `282baf4e…`（4,153,234 字节，无蓝牙预检，commit `7770eea`） | 同左 / `47d4f33` 旧界面 |
+| 状态 | 问题 67-72（显示整页推、清屏、headless 节拍、按下沿解码、HVX FIFO）+ 问题 73（蓝牙提示）均已实机验收（用户确认） | **2026-12-10 冻结**，对应问题 67-73 已验收状态 | 2026-12-09 冻结（问题 61/62） | 用户实机验收通过（问题 61）/ 更早 |
+| 快照内容 | — | 39 个文件：`FIRMWARE.hex` + `APP.apk` + 11 个 `frozen_python/` + 25 个 `c_sources/` + `SHA256SUMS.txt`（两列格式，`sha256sum -c` 全部 OK）+ `RESTORE.md` | 39 个文件，两列清单校验通过 | 37 个文件（清单已修成两列，三列原件保留为 `SHA256SUMS.3col.bak`）/ 旧格式 |
 
-**回滚优先用 `STABLE_20261209/`**（就是当前板上这版，含无屏支持）。上一版回滚见 `STABLE_20261208/RESTORE.md`，更旧版本见 `RECOVERY_STABLE_20261207/RESTORE.md`；与官方原版恢复固件（`RECOVERY_official_v2_firmware.hex`）的区别也在这几个文件里。四个快照用途不同，都保留、不要互相覆盖。
+**回滚优先用 `STABLE_20261210/`**（就是当前板上这版 + 当前手机 App）。上一版回滚见 `STABLE_20261209/RESTORE.md`，更旧版本见 `STABLE_20261208/RESTORE.md` 与 `RECOVERY_STABLE_20261207/RESTORE.md`；与官方原版恢复固件（`RECOVERY_official_v2_firmware.hex`）的区别也在这几个文件里。五个快照用途不同，都保留、不要互相覆盖。
+
+> 注：`STABLE_20261210/APP.apk` 内嵌的《使用说明》是 commit `634dd3a` 编译时的快照（13 节仍写 `STABLE_20261209` 为最新、本文档自身的 App 版本行也是上一版 APK 的信息）。这是编译时快照的固有自引用：下次改 App 前端重新注入时会自然修正，不影响 App 功能。
 
 **App 界面变化（问题 49 / 51）**
 
@@ -878,7 +890,7 @@ cd /c/Users/l/CodeBuddy/20261122143653/web
 
 **`_r.py` 的位置（问题 53）**
 
-板子启动由 `_boot.py` 把 64 KiB LFS2 挂载到 `/flash` 并 `os.chdir("/flash")`，`MICROPY_VFS_LFS2=1`、`FS_SIZE=64k`。因此原来的相对路径 `open("_r.py","w")` **本来就落在 flash 文件系统**（`/flash/_r.py`），不是 RAM。本版把 `nus.RUN_NAME` 显式改成 `/flash/_r.py`，去掉对当前工作目录的隐式依赖，`ls()`/`cat()` 也能无歧义定位；`vfs.c` 的 `mp_vfs_lookup_path()` 会把绝对路径前缀 `/flash` 映射到挂载点。板载串口实测：`os.getcwd()` = `/flash`，绝对路径写入/回读/删除均正常。**注意**：每次「运行」都会覆盖写一次 flash，LFS2 有磨损均衡但频繁运行仍有擦写损耗；若日后改为 RAM-only（`exec` 字符串），需重新评估 8KB 代码在 nRF52833 堆上的开销。
+板子启动由 `_boot.py` 把 LFS2 挂载到 `/flash` 并 `os.chdir("/flash")`，`MICROPY_VFS_LFS2=1`。**文件系统区大小由链接脚本决定**：`ports/nrf/boards/nrf52833_512k_128k.ld` 里 `_fs_size = 32K`（本移植已从默认 64K 改为 32K，见 13 节），`_fs_start` 因此是 `0x078000`、`_fs_end` 是 `0x080000`；C 侧 `flashbdev.c` / `microbitfs.c` 直接 `extern` 这两个链接符号，改完重编译即自动生效，无需改 C 代码。代价是边界前移会让**已存的用户 `.py` 全部失效**（刷完要重新传）。因此原来的相对路径 `open("_r.py","w")` **本来就落在 flash 文件系统**（`/flash/_r.py`），不是 RAM。本版把 `nus.RUN_NAME` 显式改成 `/flash/_r.py`，去掉对当前工作目录的隐式依赖，`ls()`/`cat()` 也能无歧义定位；`vfs.c` 的 `mp_vfs_lookup_path()` 会把绝对路径前缀 `/flash` 映射到挂载点。板载串口实测：`os.getcwd()` = `/flash`，绝对路径写入/回读/删除均正常；32K 版 `os.statvfs('/flash')` 实测总 32,768 / 可用 24,576。**注意**：每次「运行」都会覆盖写一次 flash，LFS2 有磨损均衡但频繁运行仍有擦写损耗；若日后改为 RAM-only（`exec` 字符串），需重新评估 8KB 代码在 nRF52833 堆上的开销。
 
 **退出时自动退出 REPL 与固件兜底（问题 50）**
 
@@ -913,11 +925,11 @@ C 层硬件测时模块，用 GPIOTE + TIMER + PPI 实现（与官方 Codal 相�
 ```python
 import sensor
 
-sensor.touch_calibrate()      # 标定未触摸基线（手指远离 Logo 时调用）
-sensor.touch_read()           # 原始充放电 tick 数（未触摸约 968，触摸饱和 30000）
-sensor.touch_is_touched()     # True = 手指触摸金色 Logo
-sensor.light_read()           # 环境光 0-255（越大越亮）
-sensor.light_raw()            # 原始充电 tick 数（调试用）
+sensor.touch_calibrate()      # Calibrate untouched baseline (finger away from logo)
+sensor.touch_read()           # Raw charge/discharge ticks (~968 untouched, 30000 touched)
+sensor.touch_is_touched()     # True = finger touching the gold logo
+sensor.light_read()           # Ambient light 0-255 (higher = brighter)
+sensor.light_raw()            # Raw charge ticks (for debugging)
 ```
 
 实现细节：Logo 触摸用 **P1.04**（nRF pin 36）+ TIMER3/PPI2/GPIOTE0，环境光用 LED 矩阵 row1（P0.21）+ TIMER4/PPI3/GPIOTE1。光感时把列置高反偏、行拉低后测光电流充电上升时间。**光感与 LED 显示可共存**：`light_read()` 内部会先 `display_scan_pause()` 暂停 C 层扫描并锁定引脚状态，测完 `display_scan_resume()` 恢复，framebuffer 不受影响（实测测光后图案仍在）。
@@ -926,16 +938,16 @@ sensor.light_raw()            # 原始充电 tick 数（调试用）
 
 ## 8. 屏幕直接控制（screen 抽象层）
 
-用户代码操作屏幕一律走 `screen`（见 7.1.1），**不要**再 `import ssd1306`：`screen` 会在 import 时自动探测 SSD1306 / ST7586S / 无屏，没接屏幕时所有渲染调用都是安全的空操作，程序不会崩。当前接的是 SSD1306，128×64，5×7 字体，21 列 × 8 行（换 ST7586S 后是 240×160、40 列 × 20 行，见 8.1）。
+用户代码操作屏幕一律走 `screen`（见 7.1.1），**不要**再 `import ssd1306`：`screen` 会在 import 时自动探测 SSD1306 / ST7586S / 无屏，没接屏幕时所有渲染调用都是安全的空操作，程序不会崩。**当前板上接的是 ST7586S 240×160（3 线 SPI，40 列 × 20 行，背光默认 0.15）**；换回 OLED 就拔 3.5 寸屏、插 OLED（OLED 探测优先），128×64、5×7 字体、21 列 × 8 行（ST7586S 细节见 8.1，完整示例程序见 8.2）。
 
 ```python
 import screen
 from small_text import add_text
 
-screen.clear()                # 清帧缓冲（不要再手写 for i in range(1024)）
-add_text(0, 0, 'HELLO')       # 在第 0 行、第 0 列显示文字
-add_text(0, 1, 'WORLD')       # 第 1 行
-screen.draw_screen()          # 刷新到屏幕；无屏时 no-op
+screen.clear()                # Clear framebuffer (do not hand-write for i in range(1024))
+add_text(0, 0, 'HELLO')       # Show text at row 0, column 0
+add_text(0, 1, 'WORLD')       # Row 1
+screen.draw_screen()          # Push to screen; no-op when headless
 ```
 
 `add_text(x, page, s)`：`x` 是像素列（0 ~ `screen.W-1`，每字符占 6px），`page` 是行（0 ~ `screen.PAGES-1`），`s` 是字符串。
@@ -957,8 +969,8 @@ if screen.has_display:
     add_text(0, 0, 'OLED OK')
     screen.draw_screen()
 else:
-    display.show(Image.YES)   # headless：用 5×5 LED 反馈
-print(screen.kind, screen.COLS, screen.ROWS)   # 'ssd1306' 21 8 / None 21 8
+    display.show(Image.YES)   # headless: fall back to 5x5 LED matrix
+print(screen.kind, screen.COLS, screen.ROWS)   # 'st7586s' 40 20 / None 21 8
 ```
 
 `ssd1306` 模块仍然存在（`screen` 内部用它），仅在排查硬件时才直接引用，例如 12 节「OLED 不显示」里的 `ssd1306.i2c.scan()`。
@@ -986,67 +998,370 @@ print(screen.kind, screen.COLS, screen.ROWS)   # 'ssd1306' 21 8 / None 21 8
 - 也别构造硬件 `machine.I2C(0, ...)`：TWIM0 在无设备应答时走 `mp_event_wait_ms(1)` → `__WFI()`，会把 shell 直接挂死（需重新刷写才恢复）。
 
 
-### 8.1 ST7586S 240×160 4 阶灰度屏（驱动已写好，等待接线）
+### 8.1 ST7586S 240×160 4 阶灰度屏（3.5 寸 TSF8G1214FPC-A1-E，已接线点亮）
 
-`microbit_port/shell/st7586s.py` 是完整的 ST7586S（Sitronix）驱动，已经过编译与 PC 端逻辑验证，**但默认不激活**：三个控制脚还是 `None`，`probe()` 返回 False，所以当前固件行为与无屏时完全一致。接线后只需改文件顶部三行，shell / gfx / 编辑器代码一行都不用动。
+驱动分两层：
 
-**接线（边接口名 → 本 port 的 `Pin()` 编号）**
+- **C 层** `.tools/micropython-src/ports/nrf/modules/board/modst7586s.c`，Python 模块名 `st7586s_hw`。SPIM1 硬件外设 + DMA 直推，整帧打包/脏行裁剪/3 线位流打包全在 C 里，零分配。已编进固件（`ports/nrf/Makefile` 的 `DRIVERS_SRC_C`）。
+- **Python 薄壳** `microbit_port/shell/st7586s.py`。`import st7586s_hw` 成功就用 C 后端，失败（模块不存在/初始化异常）自动退回纯 Python 路径（`machine.SPI`）。`stats()['backend']` 是 `'c'` 还是 `'python'` 可以看出当前用的是哪条。
 
-| 屏端 | micro:bit 边接口 | `Pin()` | 说明 |
-|---|---|---|---|
-| SCK | P13 | `Pin(17)` | nRF P0.17，SPI0 SCK |
-| MISO | P14 | `Pin(1)` | nRF P0.01；屏不用 MISO，但本 port 的 SPI 要求三脚同时给出 |
-| MOSI | P15 | `Pin(13)` | nRF P0.13，SPI0 MOSI |
-| CSB | 任选 | 待填 `CS_PIN` | 片选，低有效 |
-| A0 / DC | 任选 | 待填 `DC_PIN` | 0=命令，1=数据 |
-| RST | 任选 | 待填 `RST_PIN` | 低有效复位 |
-| VDD / VSS | 3V3 / GND | — | 注意屏的 VDD1/VDD2 电平 |
+**当前已激活（3 线模式，引脚已按实物接线填好）**：`CS_PIN = 10`(P8)、`RST_PIN = 9`(P9)、`BLK_PIN = 12`(P12)、**`DC_PIN = None`** → 3 线串行。屏一上电 `screen` 就会选中 ST7586S（板上实测 `kind st7586s`、`cols 40 rows 20`、`backend c`、`wire 3`、`ready True`）。要退回惰性/无屏状态就把 `CS_PIN`/`RST_PIN` 改回 `None`。
 
-推荐的空闲边接口：`P0`(nRF2)、`P1`(nRF3)、`P2`(nRF4)、`P8`(nRF10)、`P9`(nRF9)、`P12`(nRF12)、`P16`(nRF12→见对照表)。避开 OLED 的 P19/P20、内部 I2C（nRF8/16）、5×5 矩阵行列、按钮 A/B（nRF14/23）、蜂鸣器（nRF0）、麦克风（nRF5）、USB 串口（nRF6/40）。
+**接线（模块 30Pin FPC → 转接板 J1 → micro:bit 边接口 → 本 port 的 `Pin()` 编号）**
 
-**必须用 4 线模式（带 A0/DC）**：ST7586S 的 3 线模式每帧 9 位（第 1 位是 A0 标志），而这个 port 的 SPI **忽略 `bits` 参数**、帧长固定 8 位，做不出 9 位帧。屏上 IF[3:1] 要接成 `L H H`（4 线串行）。
+| 屏端（FPC 脚号） | 转接板标号 | micro:bit 边接口 | `Pin()` | 说明 |
+|---|---|---|---|---|
+| SCL = 25 | SCK | P13 | `Pin(17)` | nRF P0.17，SPIM1 SCK |
+| SDA = 24 | SDI | P15 | `Pin(13)` | nRF P0.13，SPIM1 MOSI |
+| （MISO，屏不用） | 无 | P14 | `Pin(1)` | nRF P0.01；本 port 的 SPI 要求三脚同时给出，不接线也无影响 |
+| CS = 13 | CS | P8 | `CS_PIN = 10` | 片选，低有效 |
+| RESET = 27 | RESET | P9 | `RST_PIN = 9` | 低有效复位 |
+| LEDK = 16 | **BLK** | P12 | `BLK_PIN = 12` | **背光，高=亮，可用 PWM 调光**（见下） |
+| D1/A0 = 23 | **实物无此引出脚** | — | `DC_PIN = None` | 所以走 3 线模式（见下） |
+| VDD = 29/30，VSS | VCC / GND | 3V3 / GND | — | 板载已带背光限流 |
 
-**探测的限制**：串行接口读不到任何数据，所以填了 CS/DC/RST 之后，即使屏没接上 `initialize()` 也会返回 True（SPI 写永远不会失败，只是屏上什么都没有）。也就是说 `screen.kind == 'st7586s'` 只代表「代码认为接了」，不代表「屏真的亮了」。排查时看 `st7586s.last_error`、`st7586s.stats()['ready']`，再核对 IF 引脚电平与 VDD 电平。
+可用的空闲边接口：`P0`(nRF2)、`P1`(nRF3)、`P2`(nRF4)、`P8`(nRF10)、`P9`(nRF9)、`P12`(nRF12)、`P16`。避开 OLED 的 P19/P20、内部 I2C（nRF8/16）、5×5 矩阵行列、按钮 A/B（nRF14/23）、蜂鸣器（nRF0）、麦克风（nRF5）、USB 串口（nRF6/40）。
+
+**背光是必要脚，别漏接**。转接板上 BLK 经 1.2 K 串阻驱动一只 8050 NPN，再接 FPC 16 脚 LEDK，**高电平才亮**；厂商 STM32 / Arduino / C51 三份例程无一例外先 `led = 1`。接线正确、初始化也对但屏幕全黑，第一件事就是查 BLK。
+
+**背光调光（C 层 PWM，已实现并刷板）**：`set_backlight(level)` 的 `level` 是 **0.0 ~ 1.0**（浮点，传 `True`/`False` 也兼容，等价于 1.0/0.0）。实现全在 C 层 `modst7586s.c`：
+
+- 用**独立的 PWM2 硬件实例**（`NRFX_PWM_INSTANCE(2)`）输出 **1 kHz**，基钟 16 MHz、`top_value = 16000`，所以占空比分辨率是 1/16000（0.3 → duty 4800）。选 PWM2 是为了避开 `machine.PWM()` 默认抢的 PWM0/PWM1（见 10 节 PWM 小节的实例坑）和 SPI 用的 SPIM1。
+- 波形用 `NRF_PWM_LOAD_INDIVIDUAL` + `0x8000 | duty`（**高有效**，与「高=亮」一致）+ `NRFX_PWM_FLAG_LOOP` 无限循环；`level=0` 时彻底 `nrfx_pwm_stop/uninit` 并把引脚拉低（省电、也释放 PWM2）；`nrfx_pwm_init` 失败会退回普通拉高，保证屏幕仍可读。
+- 上电默认 **`BLK_ON = 0.15`**（`st7586s.py` 顶部），`initialize()` 完成后自动 `st7586s_hw.backlight(0.15)`，即一开机就是 15 % 亮度；想改默认值就改这一处并重编译。
+- `deinit()` 会调 `st7586s_hw.close()`，其中已 `blk_pwm_stop()` 释放 PWM2 并把 BLK 拉低。
+- 板上实测：`stats()['blk_on']` 即当前默认（现为 0.15）；依次 `set_backlight(0.3/0.1/0.5/0.8/1.0)` 均无异常、无 Traceback，板子全程存活。调光无可见闪烁（1 kHz 远高于屏刷新率）。
+
+**这块转接板只有 3 线模式（实物没有 D/C 引出脚）**：每帧 9 位，MSB first，第 1 位是 A0（0=命令 / 1=数据），后 8 位是数据。nRF52833 的 SPIM **没有 16 位帧字段**（`TPD` 是 nRF54 才有），所以不能照搬厂商 STM32 例程的 `DR = (a0<<15)|(b<<7)`；C 层改为**把连续的 9 位帧 MSB-first 打包成位流**一次推完：一整行 80 字节 = 720 位 = 90 字节连续位流，帧间不需要空隙（屏的位计数器只在 CSB 拉高时复位）；命令/短参数的尾随 ≤7 位填充同样由 CSB 拉高丢弃——与厂商例程「每帧拉一次 CS」是同一同步规则。`DC_PIN` 填成具体引脚号即切回 4 线模式（换转接板时用）。**纯 Python 回退做不了 3 线**（`machine.SPI` 忽略 `bits=`），`DC_PIN = None` 时它会直接报 `3-Line mode needs the C back end`。
+
+**打包算法已 PC 端对拍**：`.tools/st7586s_3wire_check.py` → `3WIRE_PACK_OK`（300 组随机共 12094 帧逐位验证 + 整行 90 字节无填充 + 命令字节案例）。
+
+**探测的限制**：串行接口读不到任何数据（0x2E Read Display Data 在 3/4 线模式不可用），所以填了 CS/RST 之后，即使屏没接上 `initialize()` 也会返回 True（SPI 写永远不会失败，只是屏上什么都没有）。也就是说 `screen.kind == 'st7586s'` 只代表「代码认为接了」，不代表「屏真的亮了」。排查顺序：`st7586s.last_error` → `st7586s.stats()['ready']` / `st7586s_hw.ready()` → `stats()['backend']` 是不是 `'c'`、`stats()['wire']` 是不是 3 → 背光 BLK → IF 引脚电平与 VDD 电平。
 
 **启用步骤**
 
 ```python
-# 编辑 microbit_port/shell/st7586s.py 顶部：
-CS_PIN  = 10     # 例如边接口 P8
-DC_PIN  = 9      # 例如边接口 P9
-RST_PIN = 12     # 例如边接口 P12
+# Top of microbit_port/shell/st7586s.py already has the actual wiring (3-line mode):
+CS_PIN  = 10     # Edge connector P8
+DC_PIN  = None   # Adapter has no D/C pin -> 3-line mode
+RST_PIN = 9      # Edge connector P9
+BLK_PIN = 12     # Edge connector P12, high = on
 ```
 
-然后全量重编译刷机（见 13 节）。启动时 `screen` 会先探 OLED，探不到再探 ST7586S。
+改过这些值后要全量重编译刷机（见 13 节）。启动时 `screen` 会先探 OLED，探不到再探 ST7586S。
 
 **调试用 API**（REPL 里直接可用，不用重新编译）
 
 ```python
 import st7586s
-st7586s.stats()          # 尺寸/引脚/灰度码/是否就绪
-st7586s.last_error       # initialize() 失败原因
-st7586s.CS_PIN = 10; st7586s.DC_PIN = 9; st7586s.RST_PIN = 12
-st7586s.initialize()     # True = 屏起来了
-st7586s.set_vop(0xC0)    # 对比度（9 位，参考值 0xB9）
-st7586s.set_inverse(True)  # 反显（灰度码 polarity 猜错时用这个）
-st7586s.display(False)   # 关显示
-st7586s.invalidate()     # 丢掉「这行已经是空白」缓存，强制整屏重画
-st7586s.deinit()         # 释放 SPI 与三个控制脚
+st7586s.stats()            # Size/pins/gray codes/ready/backend/wire (3 or 4)
+st7586s.last_error         # Why initialize() failed
+st7586s.initialize()       # True = panel is up (pins already set in source)
+st7586s.set_backlight(0.15)    # Backlight level 0.0-1.0 (C-level 1 kHz PWM), 0 = off
+st7586s.set_gray(2, 1)     # Gray levels: ink(dark)=2, paper(light)=1, each 0..3; auto repaints
+st7586s.set_gray(3, 0)     # Back to default (black on white); None keeps a level unchanged
+st7586s.set_vop(0xC0)      # Contrast (9-bit, default 0xF1 = vendor-tested value)
+st7586s.set_inverse(True)  # Inverse video (use if gray-code polarity looks wrong)
+st7586s.set_baudrate(8000000)  # SPI clock; 2M/4M/8M board measurements below
+st7586s.set_chunk(16)      # C backend burst bytes per CSB-low (frame-safe); reduce if rows shift
+st7586s.display(False)     # Turn display off
+st7586s.invalidate()       # Drop the "this row is blank" cache, force full repaint
+st7586s.deinit()           # Release SPI and control pins
+st7586s_hw.ready()         # Is the C backend initialized (query low level)
 ```
+
+**SPI 速率实测**（C 后端，SPIM1，**3 线模式**，屏未点亮状态下测的传输耗时，屏点亮后传输量相同）：
+
+| 波特率 | 整帧（12800 字节 DDRAM） | 对比 4 线模式旧值 |
+|---|---|---|
+| 2 M（默认） | **99.0 ms** | 77.5 ms（9/8 位开销 + CS） |
+| 4 M | **64.0 ms** | 47.5 ms |
+| 8 M | **47.0 ms** | 32.6 ms |
+
+干净帧（整屏无变化，只比对不写）21.9 ms。板子全程存活（跑完 8M 后 REPL 正常）。若接屏后出现画面挂死或错位，先怀疑 SPI 线过长/接触，而不是速率本身。
 
 **驱动内部要点**（改代码前必读）
 
 - ST7586S 的 DDRAM 是 384 列 × 160 行 × 2 bit，**每个列地址含 3 个子列（3 像素）**，所以 240 像素一行只用 80 个列地址（`0x00`–`0x4F`），整屏是 **160 × 80 = 12800 字节**（不是 9600）。
 - 一个 DDRAM 字节装 3 个像素：`D7D6 | D5D4 | D3D2 | D1D0(填充)`，D7 是最左像素的高位（MX=0 时）。
-- 4 级灰度码：`00`/`01`/`10`/`11`（本驱动默认 `PAPER=0`、`INK=3`；屏显反了就调 `GRAY_*` 或直接用 `set_inverse()`）。
-- 串行接口**只写不读**，0x2E（Read Display Data）在 3/4 线模式下不可用——所以没有 ID 可读、无法像 I2C 那样探测，`probe()` 只能用「三个控制脚是否已赋值」当作接线标志。
+- 4 级灰度码：`00`/`01`/`10`/`11` = `GRAY_WHITE(0)` / `GRAY_LIGHT(1)` / `GRAY_DARK(2)` / `GRAY_BLACK(3)`。逻辑帧缓冲是 1bpp，所以一屏同时只有**两级**灰度：点亮的像素用 `INK`（默认 3 黑）、熄灭的用 `PAPER`（默认 0 白）。**设置方法：`st7586s.set_gray(ink, paper)`，参数直接用 0~3 的级数**（超范围钳位、传 `None` 保持该项不变），内部自动清空白行缓存并立即重画，无需手动 `invalidate()`/`show()`；返回实际生效的 `(ink, paper)`，当前值也可用 `st7586s.stats()['gray'/'ink'/'paper']` 查。例如深灰字浅灰底：`set_gray(GRAY_DARK, GRAY_LIGHT)` 或 `set_gray(2, 1)`。想整体反显用 `set_inverse()`（面板命令）或 `gfx.invert()`（软件取反）。
+- 串行接口**只写不读**，0x2E（Read Display Data）在 3/4 线模式下不可用——所以没有 ID 可读、无法像 I2C 那样探测，`probe()` 只能用「控制脚是否已赋值」当作接线标志。
 - 显存写序：`0x2A`(列窗口) → `0x2B`(行窗口) → `0x2C` → 连续数据，地址自动递增；写显存不打断扫描。列地址上限 `0x7F`、行地址上限 `0x9F`、`0xB0` duty 填 `行数-1`。
-- 逻辑帧缓冲仍是 **1bpp 页模式 4800 字节**（20 页 × 240 列），与 SSD1306 后端布局一致；`draw_screen()` 在推屏时才展开成 2 bit/像素，且按行发送、跳过「上次也是空白」的行，所以文字界面不需要 12800 字节暂存缓冲（RAM 只剩 128K，很紧张）。
-- 初始化序列取自手册第 49 页参考代码，并把其中的 `0x39`（单色）换成 `0x38 + 0x00`（4 级灰度）、列窗口从 `0x7F` 收窄到 `0x4F`。`VOP`/`BIAS`/`BOOSTER` 是面板相关参数，换屏要按实际面板改。
+- 逻辑帧缓冲仍是 **1bpp 页模式 4800 字节**（20 页 × 240 列），与 SSD1306 后端布局一致；推屏时才展开成 2 bit/像素，且按行发送、跳过「上次也是空白」的行，所以文字界面不需要 12800 字节暂存缓冲（RAM 只剩 128K，很紧张）。C 后端里行缓冲 `row_buf[80]` 是静态复用，整帧零分配；空白行用 `paper*0x54` 哨兵比对，脏行状态在 `push()` 里原地更新。
+- C 后端用 **SPIM1 实例**，不是 `machine.SPI(0)`——所以它和 Python 侧的 `machine.SPI(0)` 不冲突。4 线模式下 A0/DC 在芯片内部第 8 个上升沿锁存，因此每个命令字节 / 每个数据 burst 前后都要拉一次 CSB 并预设 DC；3 线模式下 A0 就是每帧的第 1 个时钟位，由 C 层的 `spi_write3()` 打品位流实现，同样每事务拉一次 CSB。
+- 初始化序列取自手册第 49 页参考代码，并把其中的 `0x39`（单色）换成 `0x38 + 0x00`（4 级灰度）、列窗口从 `0x7F` 收窄到 `0x4F`。`VOP`/`BIAS`/`BOOSTER` 是面板相关参数，换屏要按实际面板改。**本次已按手上这块 TSF8G1214FPC-A1-E 的厂商例程（STM32 3W-SPI Demo `HARDWARE/LCD/lcd.c`）校正**：`VOP = 0xF1`、`BIAS = 0x02`（1/12），并补发温度补偿 `0xF1` + 四字节 `0x15`；旧默认 `0xB9`/`0x05` 是手册通用值，不是这块面板的实测值。`USE_OTP = True` 会锁存面板 OTP 校准（厂商代码跳过这一步，可关）。
+- 打包算法做过 PC 端对拍：`.tools/st7586s_pack_check.py` 把 C 内层循环逐字节转写成 Python，与 `_pack_row` 比 13440 个用例 × 16 种 ink/paper 组合，结果全等（`PACK_EQUIV_OK`），低位填充位保持 0（`SENTINEL_OK`）。
+
+### 8.2 屏幕示例程序（完整、可直接复制运行）
+
+下面每一段都是**完整可运行**的程序，不需要补 import 或补初始化。写法全部走 `screen` / `gfx` / `small_text` 抽象层，所以**同一份代码在 OLED（128×64 / 21×8）和 ST7586S（240×160 / 40×20）上都能跑**，坐标与行列数自动跟随当前后端；没接屏时也不报错。
+
+用法两种：① shell 里直接输入（多行用 ` ``` ` 包裹，见 3 节）；② 存成 `.py` 传板子后 `run()`（见 6 节）。**不要在程序开头 `import ssd1306` 或手写 `initialize()`**——`screen` 在 import 时已经探测并把屏初始化好了。
+
+#### 例 1：最小 Hello World（文字）
+
+```python
+# scr1.py - minimal display example
+import screen
+from small_text import add_text
+
+add_text(0, 0, 'HELLO from micro:bit V2')
+add_text(0, 1, 'screen kind = %s' % screen.kind)
+add_text(0, 2, '%dx%d px, %d cols x %d rows' % (screen.W, screen.H, screen.COLS, screen.ROWS))
+screen.draw_screen()
+```
+
+`add_text(x, page, s)`：`x` 是**像素列**（0 ~ `screen.W-1`，每字符占 6 px，所以 ST7586S 一行最多 40 字、OLED 21 字），`page` 是**行号**（0 ~ `screen.PAGES-1`）。只写缓冲区，必须 `screen.draw_screen()`（或 `gfx.show()`）才上屏。
+
+#### 例 2：清屏、全屏写满、逐行滚动
+
+```python
+# scr2.py - fill the screen + simple scroll up
+import screen
+from small_text import add_text
+from microbit import sleep
+
+ROWS = screen.ROWS                 # 20 on ST7586S, 8 on SSD1306
+screen.clear()                     # Clear in-memory framebuffer only, 92 us / ~200 us
+for r in range(ROWS):
+    add_text(0, r, 'row %02d ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' % r)
+screen.draw_screen()               # One full-screen push
+sleep(2000)
+
+# Scroll up one row: redraw every line at r-1 (framebuffer cannot be shifted cheaply; redraw is simplest)
+n = 0
+while n < 10:
+    n += 1
+    screen.clear()
+    for r in range(ROWS):
+        add_text(0, r, 'line %2d  scroll %d' % (r, n + r))
+    screen.draw_screen()
+    sleep(400)
+```
+
+要点：**`screen.clear()` 只清缓冲、不碰硬件**（切片赋值，在 C 层一次完成，别写 `for i in range(screen.BUF_SIZE)` 那种逐字节循环——ST7586S 上 4800 次 Python 循环要几十毫秒）。真正推屏只有一次 `draw_screen()`。
+
+#### 例 3：实时刷新变量（数值/传感器）
+
+```python
+# scr3.py - refresh accelerometer and temperature every second
+import screen
+from small_text import add_text
+from microbit import accelerometer, thermometer, running_time, sleep
+
+while True:
+    screen.clear()
+    add_text(0, 0, 'micro:bit V2 status')
+    add_text(0, 1, 'X = %6d  Y = %6d' % (accelerometer.get_x(), accelerometer.get_y()))
+    add_text(0, 2, 'Z = %6d' % accelerometer.get_z())
+    add_text(0, 3, 'temp = %.1f C' % thermometer.temperature())
+    add_text(0, 4, 'uptime = %d s' % (running_time() // 1000))
+    if not screen.has_display:
+        print('no display, kind =', screen.kind)
+    screen.draw_screen()
+    sleep(500)
+```
+
+只改变化的行也能显著省时间：`draw_screen()` 会**逐页/逐行比对上帧，只推真正变的部分**（SSD1306 按页、ST7586S 按行）。所以「只更新第 4 行的数字」比 `clear()` + 重画整屏快得多。
+
+#### 例 4：gfx 绘图原语全览（边框 / 线 / 圆 / 矩形 / 位图）
+
+```python
+# scr4.py - all gfx drawing primitives
+import gfx
+
+gfx.clear()
+gfx.rect(0, 0, gfx.W, gfx.H)               # Border flush to edges (use W/H, never hardcode 128/64)
+gfx.line(2, 2, gfx.W - 3, gfx.H - 3)       # Diagonal line
+gfx.hline(4, gfx.H // 2, 40)               # Horizontal line
+gfx.vline(gfx.W // 2, 4, 30)               # Vertical line
+gfx.rect(6, 6, 30, 20)                     # Hollow rectangle
+gfx.fill_rect(44, 6, 20, 12)               # Filled rectangle
+gfx.circle(gfx.W - 20, 20, 14)             # Circle outline
+gfx.fill_circle(gfx.W - 20, 60, 10)        # Filled circle
+gfx.bitmap(80, gfx.H - 16, 8, b'\x3C\x7E\xA1\xA1\xA1\x7E\x3C\x00')  # Custom 8x8 bitmap
+gfx.pixel(3, 3, 1)                         # Single pixel; v=0 turns it off
+print('pixel(3,3) =', gfx.get_pixel(3, 3))
+gfx.show()
+```
+
+`gfx.W` / `gfx.H` 就是活动屏的物理像素尺寸，所以这段代码在两种屏上都「刚好铺满」。坐标系原点在**左上角**，x 向右、y 向下。
+
+#### 例 5：文字 + 图形混排 + 进度条 + 放大图案
+
+```python
+# scr5.py - mixed layout: border + title + scaled micro:bit image + progress bar
+import gfx
+from small_text import add_text
+from microbit import Image, sleep
+
+for pct in range(0, 101, 5):
+    gfx.clear()
+    gfx.rect(0, 0, gfx.W, gfx.H)
+    add_text(6, 0, 'INSTALLING')
+    gfx.show_image(Image.HEART, 8, 16, 6)          # 5x5 image scaled 6x = 30x30
+    bar_y = gfx.H - 20
+    gfx.progress(6, bar_y, gfx.W - 12, 10, pct)    # Progress bar 0-100
+    add_text(6, (bar_y - 2) // 8, '%3d %%' % pct)
+    gfx.show()
+    sleep(120)
+```
+
+`gfx` 与 `small_text.add_text()` **共用同一块帧缓冲**（就是 `gfx.buf` == `screen.screen`），所以可以随意混用；刷新用 `gfx.show()` 或 `screen.draw_screen()`，两者等价。
+
+#### 例 6：动画（弹球）
+
+```python
+# scr6.py - simple bouncing ball, shows refresh cost
+import gfx
+from microbit import sleep
+
+x, y, dx, dy = 20.0, 20.0, 2.0, 1.5
+r = 8
+while True:
+    x += dx
+    y += dy
+    if x < r or x > gfx.W - 1 - r:
+        dx = -dx
+        x = max(r, min(gfx.W - 1 - r, x))
+    if y < r or y > gfx.H - 1 - r:
+        dy = -dy
+        y = max(r, min(gfx.H - 1 - r, y))
+    gfx.clear()
+    gfx.fill_circle(int(x), int(y), r)
+    gfx.progress(0, gfx.H - 4, gfx.W, 4, int(100 * x / gfx.W))
+    gfx.show()
+    sleep(40)
+```
+
+想更流畅就不要每帧 `clear()` + 整屏重画：只擦旧圆（`fill_circle(..., v=0)`）、画新圆，再 `gfx.show()`，脏页/脏行裁剪会自动把推送量降到一两页。
+
+#### 例 7：整屏反色 / 无屏时降级到 LED 矩阵
+
+```python
+# scr7.py - invert + headless fallback
+import screen
+import gfx
+from small_text import add_text
+from microbit import display, Image, button_a, sleep
+
+screen.clear()
+add_text(0, 0, 'press A to invert')
+gfx.rect(0, 0, gfx.W, gfx.H)
+gfx.show()
+sleep(1500)
+
+gfx.invert()          # Invert every bit in the buffer (white on black)
+gfx.show()
+sleep(1500)
+
+if not screen.has_display:
+    display.show(Image.SAD)      # No display: fall back to 5x5 LED matrix
+```
+
+注意区分两个「反色」：`gfx.invert()` 是**软件**逐位取反帧缓冲（两种后端都有效，效果稳定）；`st7586s.set_inverse(True)` 是**面板**的显示极性命令（0x20/0x21），只影响 ST7586S 的灰度码解释，且下次 `draw_screen()` 才生效。想「默认就是黑底白字」用 `gfx.invert()`，或直接对调 `st7586s.py` 里的 `INK`/`PAPER`。
+
+#### 例 8：ST7586S 背光调光 / 对比度 / 诊断（仅 3.5 寸屏）
+
+```python
+# scr8.py - backlight PWM dimming + gray levels + contrast sweep (ST7586S backend only)
+import screen
+import st7586s
+from small_text import add_text
+from microbit import sleep
+
+if screen.kind != 'st7586s':
+    print('this demo needs the ST7586S panel, kind =', screen.kind)
+else:
+    print('backend =', st7586s.stats()['backend'], ' wire =', st7586s.stats()['wire'])
+    screen.clear()
+    add_text(0, 0, 'BACKLIGHT SWEEP')
+    screen.draw_screen()
+
+    for lvl in (0.1, 0.2, 0.3, 0.5, 0.7, 1.0, 0.15):
+        st7586s.set_backlight(lvl)        # 0.0-1.0, C-level 1 kHz PWM
+        print('backlight =', lvl)
+        sleep(1500)
+
+    # gray levels: set_gray(ink, paper), each 0..3 (0=white .. 3=black).
+    # The 1bpp buffer keeps two levels per frame; set_gray repaints itself.
+    for ip in ((3, 0), (2, 0), (3, 1), (0, 3)):
+        st7586s.set_gray(ip[0], ip[1])    # e.g. (0, 3) = white on black
+        add_text(0, 1, 'gray ink=%d paper=%d' % ip)
+        print('gray =', st7586s.stats()['ink'], st7586s.stats()['paper'])
+        sleep(1500)
+    st7586s.set_gray(3, 0)                # back to default black on white
+
+    st7586s.set_vop(0xC0)                 # Contrast (9-bit, default 0xF1)
+    sleep(1500)
+    st7586s.set_vop(0xF1)
+    add_text(0, 2, 'done: blk=%s vop=%s' % (st7586s.BLK_ON, hex(st7586s.VOP)))
+    screen.draw_screen()
+```
+
+`set_backlight()` 接受 **0.0~1.0 的浮点**（True/False 仍兼容）；上电默认 **0.15**。`set_gray(ink, paper)` 用 **0~3 级数**设置两级灰度（0=白/1=浅灰/2=深灰/3=黑，超范围钳位，传 `None` 保持当前值，改后自动重画）。纯 Python 回退路径没有调光，只有开/关。
+
+#### 例 9：屏幕自检 / 接线排查（新接线后先跑这个）
+
+```python
+# scr9.py - panel self-test: coordinate grid + status print, to check alignment/polarity/backlight
+import screen
+import gfx
+import st7586s
+from small_text import add_text
+
+print('kind      =', screen.kind)
+print('has       =', screen.has_display)
+print('size      =', screen.W, 'x', screen.H, 'BPP', screen.BPP)
+print('chars     =', screen.COLS, 'x', screen.ROWS)
+print('buf/stride=', screen.BUF_SIZE, '/', screen.STRIDE, 'pages', screen.PAGES)
+if screen.kind == 'st7586s':
+    st = st7586s.stats()
+    print('st7586s   =', 'ready', st['ready'], 'backend', st['backend'],
+          'wire', st['wire'], 'frame', st['frame_bytes'], 'blk_on', st['blk_on'])
+    print('last_error=', st7586s.last_error)
+
+gfx.clear()
+gfx.rect(0, 0, gfx.W, gfx.H)
+for y in range(0, gfx.H, 10):
+    gfx.hline(0, y, gfx.W, 1)
+for x in range(0, gfx.W, 16):
+    gfx.vline(x, 0, gfx.H, 1)
+for r in range(min(screen.ROWS, 20)):
+    add_text(0, r, '0123456789' * 4)
+gfx.show()
+```
+
+看到网格说明时序/坐标正确；看到文字但**左右错位 / 行首空白**先试 `st7586s.set_chunk(16)`；**全黑**先查 BLK=P12 接线再 `st7586s.set_backlight(1.0)`；**灰度反了/太淡**用 `st7586s.set_gray(ink, paper)` 换级（0~3，如 `set_gray(3,0)` 默认、`set_gray(2,1)` 深灰字浅灰底）、整体极性反了用 `st7586s.set_inverse(True)`；**对比度淡**用 `st7586s.set_vop()`。完整排查顺序见 12 节。
+
+#### 例 10：字符终端式的输出（配合 shell 习惯）
+
+```python
+# scr10.py - print results line by line on screen (auto wrap, auto scroll)
+import screen
+from small_text import add_text
+from microbit import sleep
+
+def show_lines(lines):
+    """Show at most screen.ROWS lines, truncating from the bottom."""
+    screen.clear()
+    tail = lines[-screen.ROWS:]
+    for r, s in enumerate(tail):
+        add_text(0, r, s[:screen.COLS])   # Clip columns beyond the current screen width
+    screen.draw_screen()
+
+data = []
+for i in range(1, 41):
+    data.append('i=%2d  i*i=%4d' % (i, i * i))
+    show_lines(data)
+    sleep(120)
+```
+
+**永远用 `screen.COLS` / `screen.ROWS` / `screen.W` / `screen.H` / `screen.BUF_SIZE` / `screen.STRIDE` / `screen.PAGES`，不要写死 21 / 8 / 128 / 1024**——写死的代码换到 240×160 屏只会用到左上角一小块。
 
 ---
 
-## 9. OLED 绘图 API（gfx）
+## 9. 绘图 API（gfx）
 
 `gfx` 模块提供页模式帧缓冲的完整绘图原语，坐标范围随活动后端变化：x=0 ~ `gfx.W-1`、y=0 ~ `gfx.H-1`（左上角为原点）。所有绘图操作先写入内存缓冲区，最后调用 `gfx.show()` 刷新到屏幕；缓冲区就是 `gfx.buf`，与 `screen.screen`、`small_text.add_text()` 共用同一块页模式帧缓冲（SSD1306 1024 字节 / ST7586S 4800 字节）。
 
@@ -1063,17 +1378,41 @@ from microbit import Image
 | `gfx.show()` | 把缓冲区刷新到屏幕（无屏时 no-op） |
 | `gfx.pixel(x, y, v=1)` | 画点，v=1 点亮 / 0 熄灭 |
 | `gfx.get_pixel(x, y)` | 读取某点状态（0 或 1） |
-| `gfx.line(x0, y0, x1, y1, v=1)` | 画线（Bresenham 算法） |
+| `gfx.line(x0, y0, x1, y1, v=1)` | 画线（Bresenham，**像素坐标**，横向不补偿） |
+| `gfx.line_visual(x0, y0, x1, y1, v=1)` | 画线（**视觉坐标**，横向按 `ASPECT` 补偿，45° 线看着是 45°） |
 | `gfx.hline(x, y, w, v=1)` | 水平线 |
 | `gfx.vline(x, y, h, v=1)` | 垂直线 |
-| `gfx.rect(x, y, w, h, v=1)` | 矩形框（空心） |
-| `gfx.fill_rect(x, y, w, h, v=1)` | 填充矩形 |
-| `gfx.circle(cx, cy, r, v=1)` | 圆（空心，中点算法） |
-| `gfx.fill_circle(cx, cy, r, v=1)` | 填充圆 |
+| `gfx.rect(x, y, w, h, v=1)` | 矩形框（空心，像素坐标） |
+| `gfx.fill_rect(x, y, w, h, v=1)` | 填充矩形（像素坐标） |
+| `gfx.circle(cx, cy, r, v=1)` | **视觉正圆**（空心；`r` 是纵向像素半径，横向自动 ×`ASPECT`） |
+| `gfx.fill_circle(cx, cy, r, v=1)` | 填充的**视觉正圆** |
+| `gfx.circle_px(cx, cy, r, v=1)` / `gfx.fill_circle_px(...)` | 纯像素空间的圆（忽略 `ASPECT`，旧行为） |
+| `gfx.ASPECT` / `gfx.set_aspect(value)` | 宽高比补偿系数（纵向点距 / 横向点距）；ST7586S 默认 1.1111，SSD1306 为 1.0 |
 | `gfx.invert()` | 整屏反色 |
 | `gfx.show_image(img, x, y, scale)` | 把 5×5 Image 放大显示 |
 | `gfx.progress(x, y, w, h, percent)` | 进度条（0-100） |
 | `gfx.bitmap(x, y, width, bits)` | 自定义位图（字节串） |
+
+### 9.1 ST7586S 像素宽高比补偿（圆/45°线看着正常）
+
+**现象**：在 3.5 寸 ST7586S 屏上，`gfx.line(0,0,127,127)` 画出的 45° 线看着横向短一截，`gfx.circle()` 画出的圆是竖椭圆。实测一个 240×160 像素的满屏边框，物理尺寸比是 **1.35**，而 240/160 = 1.5——说明这块屏的**物理像素不是正方形**：横向点距约为纵向的 **0.9 倍**（`1.35/1.5 = 0.9`）。不是 `gfx` 库的 bug（像素缓冲里线是严格 45°、圆横纵跨度相等），是面板物理属性。
+
+**补偿**：`gfx` 引入 `ASPECT = 纵向点距 / 横向点距`，ST7586S 上是 `1.5/1.35 ≈ 1.1111`，SSD1306 上是 `1.0`（它的像素是正方形）。含义：**画面上 1 个「视觉单位」横向要占 1.1111 个像素**，物理上才和 1 个纵向像素等长。
+
+- `gfx.circle(cx, cy, r)` / `gfx.fill_circle()` 现在是**视觉正圆**：`r` 是纵向像素半径，横向像素半径自动 = `r × ASPECT`。实测 `r=60` 时像素跨度 135×121（比例 1.116），乘上横向 0.9 的物理压缩后**物理跨度相等 → 正圆**。
+- `gfx.line_visual(x0,y0,x1,y1)` 是**视觉坐标的线**：横向步长 ×`ASPECT`，所以 `line_visual(0,0,100,100)` 像素跨度 112×101，物理上就是 45°。
+- `gfx.line()` / `rect()` / `fill_rect()` / `pixel()` 等**保持像素坐标不变**（不改它们是为了不破坏 `rect` 的边框、文字布局等依赖像素语义的代码）。需要像素空间的圆用 `circle_px()` / `fill_circle_px()`。
+
+```python
+import gfx
+print(gfx.ASPECT)               # 1.1111 on ST7586S, 1.0 on SSD1306
+gfx.clear()
+gfx.circle(120, 80, 60)         # Looks round (135x121 horizontal ellipse in pixels)
+gfx.line_visual(20, 20, 120, 120)  # Looks 45 degrees (dx=111, dy=100 in pixels)
+gfx.show()
+```
+
+**校准**：换面板后重新量一个 240×160 满屏边框的物理宽 W 和高 H，调 `gfx.set_aspect((W_panel/H_panel) / (H_px/W_px))`——对 240×160 就是 `(240/160)/(W/H)`；本屏 `(1.5)/(1.35)=1.1111`。`set_aspect(0)` 恢复面板默认值。只影响之后画的图形，已画在缓冲里的不变。
 
 ### 基础绘图示例
 
@@ -1081,10 +1420,10 @@ from microbit import Image
 import gfx
 
 gfx.clear()
-gfx.rect(0, 0, 128, 64)          # 边框
-gfx.line(0, 0, 127, 63)          # 对角线
-gfx.circle(64, 32, 20)           # 圆
-gfx.fill_rect(10, 10, 30, 15)    # 实心矩形
+gfx.rect(0, 0, 128, 64)          # Border
+gfx.line(0, 0, 127, 63)          # Diagonal line
+gfx.circle(64, 32, 20)           # Circle
+gfx.fill_rect(10, 10, 30, 15)    # Filled rectangle
 gfx.show()
 ```
 
@@ -1095,7 +1434,7 @@ import gfx
 from microbit import Image
 
 gfx.clear()
-gfx.show_image(Image.HEART, 50, 20, 6)   # 心形放大 6 倍 = 30×30 像素
+gfx.show_image(Image.HEART, 50, 20, 6)   # Heart scaled 6x = 30x30 pixels
 gfx.show()
 ```
 
@@ -1111,7 +1450,7 @@ gfx.show_image('10001/01010/00100/01010/10001', 50, 20, 4)
 import gfx
 
 gfx.clear()
-gfx.progress(10, 28, 108, 8, 75)   # 75% 进度条
+gfx.progress(10, 28, 108, 8, 75)   # 75% progress bar
 gfx.show()
 ```
 
@@ -1143,10 +1482,10 @@ gfx.show()
 ```python
 from machine import Pin
 
-p = Pin(14, Pin.IN, Pin.PULL_UP)   # 输入带上拉
-print(p.value())                   # 读取
+p = Pin(14, Pin.IN, Pin.PULL_UP)   # Input with pull-up
+print(p.value())                   # Read
 
-p = Pin(0, Pin.OUT)                # 输出
+p = Pin(0, Pin.OUT)                # Output
 p.high()
 p.low()
 ```
@@ -1156,18 +1495,22 @@ p.low()
 ```python
 from machine import Pin, PWM
 
-p = PWM(Pin(0))        # 蜂鸣器
-p.freq(440)            # 频率 Hz
-p.duty_u16(32768)      # 占空比 0-65535（32768 = 50%）
-p.duty_u16(0)          # 关闭
+p = PWM(Pin(0))        # Buzzer
+p.freq(440)            # Frequency in Hz
+p.duty_u16(32768)      # Duty cycle 0-65535 (32768 = 50%)
+p.duty_u16(0)          # Turn off
 ```
+
+**实例数量坑（板上实测）**：nRF52833 只有 **PWM0/PWM1/PWM2 三个硬件实例**，本 port 的 `machine.PWM` 只暴露前三个，而**每次 `PWM(Pin(n))` 都会占用一个实例**（同引脚重复构造也算）。连续建 4 个就报 `all PWM devices in use for this peripheral`。正确写法是**只创建一次对象，之后只调 `freq()` / `duty_u16()`**；换脚要先 `p.deinit()` 释放。
+
+本 port 里**背光调光走的是固件 C 层占用的 PWM2**（`modst7586s.c` 的 `NRFX_PWM_INSTANCE(2)`，见 8.1），所以用户代码用 `machine.PWM()` 时**不要再去抢 PWM2**；需要调背光一律用 `st7586s.set_backlight(0.0~1.0)`。
 
 ### ADC
 
 ```python
 from machine import Pin, ADC
 
-Pin(20, Pin.OUT).high()     # 使能麦克风
+Pin(20, Pin.OUT).high()     # Enable microphone
 mic = ADC(Pin(5))
 v = mic.read_u16()          # 0-65535
 ```
@@ -1177,10 +1520,10 @@ v = mic.read_u16()          # 0-65535
 ```python
 from machine import SoftI2C, Pin
 
-# 外部 I2C（OLED）
+# External I2C (OLED)
 i2c = SoftI2C(scl=Pin(26), sda=Pin(32))
 
-# 内部 I2C（加速度计）
+# Internal I2C (accelerometer)
 i2c2 = SoftI2C(scl=Pin(8), sda=Pin(16), freq=100000)
 
 print(i2c.scan())
@@ -1197,21 +1540,21 @@ SPI0 已启用。nRF52 的 SPI 是**软件可路由**的，`SPI(0, sck=..., mosi
 ```python
 from machine import SPI, Pin
 
-spi = SPI(0)                                    # 默认 1MHz, mode 0 (极性0/相位0)
+spi = SPI(0)                                    # Default 1MHz, mode 0 (CPOL=0/CPHA=0)
 spi = SPI(0, baudrate=4000000)                   # 4MHz
 spi = SPI(0, baudrate=1000000, polarity=1, phase=1)  # mode 3
-# 自定义引脚（三位一起给才生效）：
+# Custom pins (all three must be given together):
 spi = SPI(0, baudrate=2000000, polarity=0, phase=0,
-          sck=Pin(17), mosi=Pin(13), miso=Pin(1))   # 边接口 P13/P15/P14
+          sck=Pin(17), mosi=Pin(13), miso=Pin(1))   # Edge connector P13/P15/P14
 
-cs = Pin(16, Pin.OUT)                           # 自定义片选脚
-cs.high()                                       # 未选中
+cs = Pin(16, Pin.OUT)                           # Custom chip-select pin
+cs.high()                                       # Not selected
 
 cs.low()
-spi.write(b'\x01\x02\x03')                      # 发送（返回 None）
-data = spi.read(4)                              # 读 4 字节
+spi.write(b'\x01\x02\x03')                      # Send (returns None)
+data = spi.read(4)                              # Read 4 bytes
 buf = bytearray(2)
-spi.write_readinto(b'\x00\x01', buf)             # 全双工：发 2 字节同时收到 buf
+spi.write_readinto(b'\x00\x01', buf)             # Full duplex: send 2 bytes while receiving into buf
 cs.high()
 ```
 
@@ -1244,14 +1587,14 @@ gc.mem_free()
 ### 示例 1：官方风格心形 + 文字循环
 
 ```python
-# demo1.py — LED 心形 + OLED 文字
+# demo1.py - LED heart + OLED text
 from microbit import *
 
 import screen
 from small_text import add_text
 add_text(0, 0, 'HELLO from')
 add_text(0, 1, 'micro:bit V2')
-screen.draw_screen()          # 没接屏幕时是 no-op，不会报错
+screen.draw_screen()          # No-op when no screen attached, no error
 
 while True:
     display.show(Image.HEART)
@@ -1262,7 +1605,7 @@ while True:
 ### 示例 2：按钮控制蜂鸣器
 
 ```python
-# demo2.py — 按 A 键响，按 B 键停
+# demo2.py - press A to sound, press B to stop
 from microbit import *
 
 while True:
@@ -1278,7 +1621,7 @@ while True:
 ### 示例 3：加速度计倾斜检测
 
 ```python
-# demo3.py — 倾斜板子，OLED 显示方向和数值
+# demo3.py - tilt the board, OLED shows direction and values
 from microbit import *
 import screen
 from small_text import add_text
@@ -1305,7 +1648,7 @@ while True:
 ### 示例 4：声控灯（麦克风）
 
 ```python
-# demo4.py — 声音大时点亮 LED 矩阵
+# demo4.py - light LED matrix on loud sound
 from microbit import *
 
 microphone.calibrate()
@@ -1323,7 +1666,7 @@ while True:
 ### 示例 5：OLED 显示传感器数据
 
 ```python
-# demo5.py — OLED 实时显示加速度和音量
+# demo5.py - OLED live accelerometer and sound level
 from microbit import *
 import screen
 from small_text import add_text
@@ -1338,7 +1681,7 @@ while True:
     add_text(0, 2, '    Z:%d' % z)
     add_text(0, 4, 'MIC:%d' % microphone.level())
     screen.draw_screen()
-    # 没接屏幕时也可让手机收到数值：print('X=%d' % x)
+    # No screen: phone can still receive values via print('X=%d' % x)
     sleep(300)
 ```
 
@@ -1351,28 +1694,28 @@ display.show(Image.HEART)
 sleep(200)
 display.clear()
 sleep(200)
-<空行>
+<blank line>
 flash(3)
 ```
 
 ### 示例 7：保存和复用代码
 
 ```
-# 在 shell 里输入代码
+# Enter code in the shell
 print('my first program')
-<空行>
+<blank line>
 
-save(demo.py)      # 保存
-ls()               # 确认文件在
-cat(demo.py)       # 查看内容
-run(demo.py)       # 执行
-cls()              # 清屏+清空会话
+save(demo.py)      # Save
+ls()               # Confirm the file exists
+cat(demo.py)       # Show contents
+run(demo.py)       # Execute
+cls()              # Clear screen + clear session
 ```
 
 ### 示例 8：蜂鸣器音量渐变
 
 ```python
-# demo8.py — 蜂鸣器占空比渐变
+# demo8.py - buzzer duty-cycle ramp
 from machine import Pin, PWM
 import time
 
@@ -1390,25 +1733,25 @@ p.duty_u16(0)
 ### 示例 9：OLED 综合绘图（边框 + 图形 + 放大图案 + 文字）
 
 ```python
-# demo9.py — OLED 绘图综合演示
+# demo9.py - OLED drawing overview
 import gfx
 from small_text import add_text
 from microbit import Image
 
 gfx.clear()
-gfx.rect(0, 0, 128, 64)                    # 外边框
-gfx.line(0, 0, 127, 63)                    # 对角线
-gfx.circle(100, 16, 12)                    # 右上角圆
-gfx.show_image(Image.HEART, 6, 14, 5)      # 放大的心形 (25×25)
-add_text(52, 2, 'GFX DEMO')                # 文字
-gfx.progress(52, 40, 70, 8, 60)            # 进度条
+gfx.rect(0, 0, 128, 64)                    # Outer border
+gfx.line(0, 0, 127, 63)                    # Diagonal line
+gfx.circle(100, 16, 12)                    # Top-right circle
+gfx.show_image(Image.HEART, 6, 14, 5)      # Scaled heart (25x25)
+add_text(52, 2, 'GFX DEMO')                # Text
+gfx.progress(52, 40, 70, 8, 60)            # Progress bar
 gfx.show()
 ```
 
 ### 示例 10：传感器数据曲线
 
 ```python
-# demo10.py — 用折线显示加速度 X 轴变化
+# demo10.py - plot accelerometer X axis as a line
 import gfx
 from microbit import accelerometer, sleep
 
@@ -1417,13 +1760,13 @@ gfx.rect(0, 0, 128, 64)
 
 while True:
     x = accelerometer.get_x()
-    # 把 -1000~1000 映射到 y=4~60
+    # Map -1000..1000 to y=4..60
     y = 32 - x // 32
     if y < 4:
         y = 4
     elif y > 60:
         y = 60
-    # 整体左移一列，画最新点
+    # Shift everything left one column, draw the newest point
     buf = gfx.buf
     for page in range(8):
         base = page * 128
@@ -1444,15 +1787,21 @@ while True:
 - shell 每 3 秒自动重试，等几秒
 - 板子复位后键盘需要重新广播（BLE 键盘一次只连一个主机）
 
-### OLED 不显示
+### 屏幕不显示（ST7586S）
 
-- 先在 REPL 里确认抽象层识别结果：`import screen; print(screen.has_display, screen.kind)`，有屏应为 `True ssd1306`
+- `import screen; print(screen.kind, st7586s.stats())` 确认 `kind st7586s`、`ready True`、`backend c`、`wire 3`
+- 全黑先查 **BLK=P12** 接线，再 `st7586s.set_backlight(1.0)`（默认 0.15 较暗，别误判为不亮）
+- 灰度/极性/对比度问题用 `set_gray()` / `set_inverse()` / `set_vop()`（见 8.1）；串行接口读不到数据，`ready True` 只代表代码认为接好了
+
+### OLED（SSD1306）不显示
+
+- 先在 REPL 里确认抽象层识别结果：`import screen; print(screen.has_display, screen.kind)`，接 OLED 时应为 `True ssd1306`
 - 检查 P19/P20 接线
 - 确认地址是 7 位 0x3C（8 位写地址 0x78）
 - 排查硬件时才直接引用驱动：`import ssd1306; print(ssd1306.i2c.scan())`，应返回 `[60]`
 - 若识别为 `False None`，`gfx` / `add_text` / `screen.draw_screen()` 仍是安全的空操作，程序不会崩，但屏幕上什么都没有
 
-### OLED 有字但错行、重叠、看起来「偏移」
+### OLED（SSD1306）有字但错行、重叠、看起来「偏移」
 
 先分清是**整屏平移**还是**行错位**：
 
@@ -1508,6 +1857,8 @@ while True:
 
 - 检查是否串口工具占用了 COM5
 - shell 运行时 REPL 被占用，需按 A 键复位进 REPL
+- **REPL 完全静默（连 `print(9+1)` 都不回、开机横幅也没有）**：通常是某次未捕获异常把 shell 打挂了（板上会打印 `FATAL: uncaught exception ...`，之后 USB 串口不再有任何字节）。DAPLink 的 `E:` 盘仍在、可读写，所以**把 hex 重新复制进 `E:\MICROBIT.hex` 就是最可靠的复位手段**（刷完等 15~20 秒）；DTR/RTS 脉冲与 Ctrl-C / Ctrl-D 在这种情况下都没有效果，别浪费时间。本轮 8.2 示例批量验证时就是这样触发的（EX3 之后串口静默），重刷即恢复。
+- 若重刷后仍静默：换 USB 线/口，或先刷官方 `RECOVERY_official_v2_firmware.hex` 确认硬件没问题。
 
 ### 按键提示 "link lost"
 
@@ -1539,15 +1890,17 @@ while True:
 | `hid_host.py` | BLE HID 键盘驱动 |
 | `screen.py` | 显示抽象层（探测 SSD1306 / ST7586S / 无屏） |
 | `ssd1306.py` | SSD1306 OLED 驱动（`screen` 的后端之一） |
-| `st7586s.py` | ST7586S 240×160 4 阶灰度驱动（已写好、待接 CS/DC/RST 才激活） |
+| `st7586s.py` | ST7586S 240×160 4 阶灰度薄壳（优先 C 后端 `st7586s_hw`，否则纯 Python 回退；3 线模式需 C 后端；引脚已按实际接线填好） |
 | `small_text.py` | 5×7 字体 |
 | `microbit.py` | micro:bit 兼容层 |
-| `gfx.py` | OLED 绘图 API |
+| `gfx.py` | 绘图 API（页模式帧缓冲，与后端无关；含 ASPECT 宽高比补偿） |
 | `nus.py` | 手机串口 BLE NUS |
 | `ed.py` | 全屏文件编辑器（vi 风格） |
 | `send_file.py` | 电脑端传文件脚本 |
 
-C 层改动在 `.tools/micropython-src/ports/nrf/`：`drivers/bluetooth/ble_drv.c`（GAP 断连重广播）、`modules/ubluepy/ubluepy_peripheral.c`、`modules/ble/modble.c`、`modules/board/modnusrepl.c`（NUS REPL / 断线自动退出兜底）。改 C 代码必须重新编译固件；改 `microbit_port/shell/*.py` 同样要重编译（Python 是冻结进固件的）。
+C 层改动在 `.tools/micropython-src/ports/nrf/`：`drivers/bluetooth/ble_drv.c`（GAP 断连重广播）、`modules/ubluepy/ubluepy_peripheral.c`、`modules/ble/modble.c`、`modules/board/modnusrepl.c`（NUS REPL / 断线自动退出兜底）、`modules/board/modst7586s.c`（ST7586S C 后端，模块名 `st7586s_hw`，已加入 `Makefile` 的 `DRIVERS_SRC_C`；内含 **PWM2 背光调光**：`backlight(0.0~1.0)` → 1 kHz / top 16000 的 `NRFX_PWM_INSTANCE(2)`，`close()` 释放实例）。改 C 代码必须重新编译固件；改 `microbit_port/shell/*.py` 同样要重编译（Python 是冻结进固件的）。
+
+**flash 分区可调**：`boards/nrf52833_512k_128k.ld` 里已加 `_fs_size = 32K;`（默认 64K）。`boards/memory.ld` 用 `_app_size = _flash_size - _head_size - _fs_size` 反推代码区大小，`_fs_start` 随之从 `0x070000` 移到 `0x078000`；C 侧 `flashbdev.c` / `microbitfs.c` 是直接 `extern` 这两个链接符号，所以**改一行重编译即可，无需改 C 代码**。必须是 4K flash 页的倍数。代价：边界前移会让**已存的用户 `.py` 全部失效**，刷完要重新传（frozen 的 shell 模块编在固件里，不受影响）。板上实测 `os.statvfs('/flash')` → 总 32,768 / 可用 24,576。
 
 编译命令（Git Bash，MSYS2 UCRT64 工具链）：
 
@@ -1559,54 +1912,54 @@ make BOARD=MICROBIT_V2 SD=s140 -j4
 ```
 
 - **必须 `make clean` 全量重建**：现有 `.o` 可能由旧版 GCC（LTO 14.0）生成，当前工具链是 16.2.0，增量链接会报 `bytecode stream ... generated with LTO version 14.0 instead of the expected 16.0`。
+- **`python3` 必须是真解释器**：`make` 的 `PYTHON = python3` 会走 PATH。若 PATH 里 `python3` 是 WindowsApps 占位程序（`which python3` 指向 `AppData/Local/Microsoft/WindowsApps`），manifest 阶段会以 **exit 49** 失败并报 `makemanifest.py --list-c-modules failed`。解法就是把 `/c/msys64/usr/bin` 放到 PATH **最前面**（上面命令已经这样写）。
 - `PATH` 里 `/c/msys64/usr/bin` 要在原有 `$PATH` 之前，否则 `python3` 会指向 WindowsApps 的 stub（exit 49）；不要混用 `.tools/bin`（GCC 14.2.1）。
 - **工具链已在 2026-12-09 重新装回**（此前 `C:\msys64` 被删）。当前版本：`arm-none-eabi-gcc` / `g++` **16.2.0**、`newlib` 4.6.0.20260123、`binutils` 2.47、GNU Make 4.4.1、MSYS Python 3.15.2 + pip 26.3、git 2.56.1。全量重建后 `text 286564` 与板上固件一致，合并 hex 逐字节比对只差 8 个字符（内嵌的 `MicroPython b9620707e3-dirty on <编译日期>` 串），说明工具链可精确复现当前固件。
 
 **重装步骤（`C:\msys64` 再次丢失时用；GitHub/官方源常被 reset，走清华镜像）**：
 
 ```bash
-# 1) 下载自解压包（约 41 MB）并解到 C 盘根目录
+# 1) Download the self-extracting archive (~41 MB) and unpack to C drive root
 curl -L -o msys2.sfx.exe https://mirrors.tuna.tsinghua.edu.cn/msys2/distrib/msys2-x86_64-latest.sfx.exe
-./msys2.sfx.exe -y -o"C:\\"          # 里面就是 msys64/
+./msys2.sfx.exe -y -o"C:\\"          # Contains msys64/
 
-# 2) 换源：msys 用 $arch，mingw 用 $repo（写错会 404）
-#    /c/msys64/etc/pacman.d/mirrorlist.msys   首行加
+# 2) Change mirrors: msys uses $arch, mingw uses $repo (wrong value gives 404)
+#    /c/msys64/etc/pacman.d/mirrorlist.msys   add to first line
 #      Server = https://mirrors.tuna.tsinghua.edu.cn/msys2/msys/$arch/
-#    /c/msys64/etc/pacman.d/mirrorlist.mingw  首行加
+#    /c/msys64/etc/pacman.d/mirrorlist.mingw  add to first line
 #      Server = https://mirrors.tuna.tsinghua.edu.cn/msys2/mingw/$repo/
 
-# 3) 首次运行会做密钥环初始化（只打印密钥、不升级），然后再升级两轮
+# 3) First run initializes the keyring (prints keys only, no upgrade), then upgrade twice
 /c/msys64/usr/bin/bash -lc 'pacman -Syu --noconfirm'
 /c/msys64/usr/bin/bash -lc 'pacman -Syu --noconfirm'
 
-# 4) 装编译包
+# 4) Install the build toolchain
 /c/msys64/usr/bin/bash -lc 'pacman -S --noconfirm --needed \
   mingw-w64-ucrt-x86_64-arm-none-eabi-gcc make git python python-pip'
 ```
 
 ### 13.1 电脑端 Python 依赖（intelhex / pyserial）
 
-MSYS 的 Python 是 **externally-managed（PEP 668）**，`pip install` 会被拒；而且编辑器会注入 `PYTHONPATH` 指向自带 shim，MSYS Python 启动会直接 `No module named 'encodings'`。所以两个第三方库装在**工作区内的 venv**，调用时必须清空 `PYTHONPATH`：
+MSYS 的 Python 是 **externally-managed（PEP 668）**，`pip install` / `pip install --user` 会被拒；而且编辑器会注入 `PYTHONPATH` 指向自带 shim，MSYS Python 启动会直接 `No module named 'encodings'`。所以两个第三方库装在**工作区内的 venv**，调用时必须清空 `PYTHONPATH`：
 
 ```bash
 cd /c/Users/l/CodeBuddy/20261122143653
-env -u PYTHONPATH -u PYTHONHOME bash -lc \
-  './.tools/venv-hex/bin/python -m pip install -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple intelhex pyserial'
+/c/msys64/usr/bin/bash -lc 'cd /c/Users/l/CodeBuddy/20261122143653 && python3 -m venv .tools/venv-hex && ./.tools/venv-hex/bin/python -m pip install -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple intelhex pyserial'
 ```
 
-该 venv 已建好（`.tools/venv-hex/`，含 `intelhex` + `pyserial` 3.5），`merge_hex.py`、`send_file.py` 与双击工具 `传文件到microbit.bat` 都用它。`svc_audit.py`、`web/serve.py` 只用标准库，走 `/c/msys64/usr/bin/python3` 即可。
+**建 venv 必须在 MSYS 登录 shell（`bash -lc`）里做**：直接在 Git Bash 里跑 `python3 -m venv` 会报 `Could not find the standard library directory!` 并让 venv 里的 python 起不来（`No module named 'encodings'`）；`--without-pip` 也一样失败。`pip install --target <工作区目录>` 在此环境**不可用**——MSYS Python 完全不认 `PYTHONPATH`（无论 POSIX 还是 Windows 风格路径都不生效），别走这条路。该 venv 已按上面命令重建（`.tools/venv-hex/`，含 `intelhex` 2.3.0 + `pyserial` 3.5），`merge_hex.py`、`send_file.py` 与双击工具 `传文件到microbit.bat` 都用它。`svc_audit.py`、`web/serve.py` 只用标准库，走 `/c/msys64/usr/bin/python3` 即可。
 
 合并 S140 + 应用为可直接刷入的整包 hex（回到工作区根目录执行）：
 
 ```bash
 cd /c/Users/l/CodeBuddy/20261122143653
-.tools/venv-hex/bin/python microbit_port/merge_hex.py \
+env -u PYTHONPATH ./.tools/venv-hex/bin/python microbit_port/merge_hex.py \
   .tools/micropython-src/ports/nrf/drivers/bluetooth/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex \
   .tools/micropython-src/ports/nrf/build-MICROBIT_V2-s140/firmware.hex \
   microbit_port/microbit_v2_ble_hid_shell.hex
 ```
 
-输出应显示 `No address overlap - OK`。当前基准（`text 290612`）：应用 `0x027000 - 0x06DFFB`（290,812 字节），合并后 hex 1,227,632 字节，SHA-256 `42e29f8d4cddc52767dd8bedc55f7ef250cfdc44eb08328e89133135eea428ad`。
+输出应显示 `No address overlap - OK`。当前基准（32K 文件系统版 + 3 线 C 后端 + PWM 背光调光 + `set_gray()` + 宽高比补偿，`text 295544`）：应用 `0x027000 - 0x06F353`（295,764 字节），合并后 hex 1,241,256 字节，SHA-256 `ae3705ad846e704b2a34adb3f10a6eeffcb43e8617757262e08331f18e58a4a1`，到 `_fs_start`（`0x078000`）余量 **36,012 字节**；已实测两次合并逐字节相同（可复现）。
 
 刷机：把生成的 hex 复制为板子 DAPLink U 盘根目录下的 `MICROBIT.hex`（盘符通常是 `D:` 或 `E:`，本次实测为 `E:`）：
 
@@ -1651,9 +2004,9 @@ DAPLink 会消费 hex 并重新挂载；出现 `ASSERT.TXT`（`circ_buf.c:169`�
 ---
 
 文档生成日期：2026-11-27（含三轮审查修复问题 22-29 的同步更新）
-最后更新：2026-12-10（第十六次：本轮固件修复（显示脏页整页推送、清屏 92 µs、headless 循环节拍、键盘按下沿解码 + C 层 8 槽 HVX FIFO）**已刷板并实机验收**，板上固件为 `42e29f8d…`（`text 290612`）；实测 CPU 64.00 MHz，`sd_clock_hfclk_request()` 无收益已撤销；ST7586S 已接 CS/DC/RST 实测。`STABLE_20261209/` 仍为上一轮 `904803a7…`，本轮尚未重新冻结。App 端新增**手机蓝牙未开启提示**：原生 App 连接前用 `BleClient.isEnabled()` 预检，未开则明确提示「这不是板子的问题」并给开启指引；浏览器路径无法预检，改在连接失败时识别蓝牙未开类错误给出同样提示。第十五次：**ST7586S 240×160 驱动写完并验证**（4 线 SPI、按用户给的边接口 P13/P14/P15 固定 SPI、渲染层已按后端泛化为 40×20 字符），见 8.1；顺带修正 10 节「SPI 引脚固定 nRF 13/14/15」的旧错误。第十四次：已冻结最新稳定版 `STABLE_20261209/`，含无屏 headless 支持；并修好旧快照 `SHA256SUMS.txt` 三列格式导致 `sha256sum -c` 全部失败的问题。第十三次：无屏 headless 模式**用户实机验收通过**；`C:\msys64` 工具链已重新装回并全量重编译验证，见 13 节）
+最后更新：2026-12-12（第二十四次：**默认背光改 0.15 + scr8 例程补 `set_gray` 演示 + 使用说明全面梳理**——`st7586s.py` `BLK_ON = 0.3` → **`0.15`**（板上实测启动 `BLK_ON == 0.15`、`stats()['blk_on'] == 0.15`，`ink/paper` 仍 (3,0)）；重编译 `text 295544`（不变，仅立即数改变）、hex 1,241,256 字节、SHA-256 `ae3705ad846e704b2a34adb3f10a6eeffcb43e8617757262e08331f18e58a4a1`、已刷板无 `FAIL.TXT`。8.2 例 8（scr8）扩为「背光调光 + 灰度级数 + 对比度」三段演示，含 `set_gray((3,0)/(2,0)/(3,1)/(0,3))` 四组循环与恢复，并新增 2 行文档说明。文档梳理：标题与简介改「屏幕」（当前接 ST7586S，OLED 可换回）；2 节 OLED 小节标注「当前未接」并指向 8.1；TOC 与 8.1 标题「等待接线」→「已接线点亮」；8.1 速率表脚注澄清；9 节标题「OLED 绘图 API」→「绘图 API（gfx）」（模块本身与后端无关）；触摸板小节措辞泛化；`print(screen.kind...)` 示例输出改 `'st7586s' 40 20`；12 节新增「屏幕不显示（ST7586S）」条目（全黑先查 BLK=P12 与 `set_backlight(1.0)`，别把默认 0.15 误判为不亮），原 OLED 条目改名保留；顶部状态块、13 节合并基准的哈希/尺寸同步 `ae3705ad…`/1,241,256；并清掉「最后更新」段落一处历史重复尾部。第二十三次：**新增 `st7586s.set_gray(ink, paper)` 灰度级数 API**——用户「改成用灰度级数设置吧，本身只有四级」。`st7586s.py` 新增 `set_gray(ink=None, paper=None)`：参数直接用 0~3 级数（0=白/1=浅灰/2=深灰/3=黑，对应 `GRAY_*` 常量），超范围钳位、传 `None` 保持该项不变；内部写 `INK`/`PAPER` 后 `invalidate()` + `draw_screen()` 立即重画（不用手动清缓存/刷新），返回实际 `(ink, paper)`；`stats()` 加 `ink`/`paper` 字段可查当前值。板上实测：默认 (3,0)、`set_gray(2,1)`→(2,1)、钳位 `(-5,99)`→(0,3)、`set_gray(paper=0)` 保持 ink、绘图正常、恢复 (3,0)，全程存活。重编译 `text 295544`（+140）、合并余量 **36,012 字节**、刷板哈希 `e90f01b1…`。文档 8.1 调试 API 列表、灰度内部要点、故障排除灰度条更新为 `set_gray`。**未重冻结**。第二十二次：**ST7586S 像素宽高比补偿——圆变正圆、45° 线看着是 45°**——用户实测满屏 240×160 边框物理宽高比 **1.35**，而像素比是 1.5，即横向点距 = 纵向的 **0.9 倍**（面板物理属性，非 `gfx` bug：板上像素缓冲里 `line(0,0,127,127)` 是严格 128 对角点、圆横纵跨度相等）。`gfx.py` 新增 `ASPECT = 纵向点距/横向点距`（ST7586S = 1.5/1.35 ≈ **1.1111**，SSD1306 = 1.0）、`set_aspect(value)`（0 恢复默认）、`line_visual()`（横向步长 ×ASPECT，视觉 45°）、`circle_px()`/`fill_circle_px()`（保留旧像素语义）；`circle()`/`fill_circle()` 改为视觉正圆：`r` 是纵向半径、横向像素半径 = `r×ASPECT`（实测 r=60 → 像素跨度 135×121，乘 0.9 后物理相等）。`line()`/`rect()`/`fill_rect()`/`pixel()` 保持像素坐标不变，避免破坏依赖。PC mock 验证几何比值正确；重编译 `text 295544`（+368）、合并余量 **36,012 字节**、刷板哈希 `13b123e3…`；板上实测 `ASPECT 1.1111`、`circle(120,80,60)` 左右极点移到 x=187（旧 180）而上下极点不变、`line_visual(20,20,120,120)` 终点 x=131——**用户实机确认「可以了」**。文档 9.1 新增宽高比补偿说明、9 节函数表加 `line_visual`/`circle_px`/`set_aspect`。未重冻结。第二十一次：**背光改 C 层 PWM 调光，`set_backlight()` 参数 0.0~1.0，上电默认 0.3**——`modst7586s.c` 用独立 `NRFX_PWM_INSTANCE(2)` 输出 1 kHz（基钟 16 MHz、`top_value=16000`，分辨率 1/16000），`NRF_PWM_LOAD_INDIVIDUAL` + `0x8000|duty` 高有效 + `NRFX_PWM_FLAG_LOOP` 无限循环；选 PWM2 是为避开 `machine.PWM()` 抢的 PWM0/PWM1（板上实测连建 4 个 `PWM(Pin(n))` 就报 `all PWM devices in use`——本 port 只有 3 个实例，必须**只建一次对象、之后只改 `duty_u16()`**）与 SPI 用的 SPIM1；`level=0` 彻底 stop/uninit 并拉低，`nrfx_pwm_init` 失败退回普通拉高；`close()` 里释放 PWM2。`st7586s.py`：`BLK_ON = 0.3`、`set_backlight(level)` 接受浮点（True/False 兼容）、钳位 0~1 并更新 `BLK_ON`，纯 Python 回退仍只有开/关。踩坑：C 文件里 `pin_out()` 定义在后，新函数改用 `nrf_gpio_cfg_output(pin_blk->pin)`；宏名是 `NRF_PWM_PIN_NOT_CONNECTED`（不是 `NRFX_PWM_PIN_NOT_USED`）。全量重编译 `text 295544`（+1952，含本轮宽高比补偿 +368），合并余量 **36,012 字节**，已刷板（hex `6050fd58…`），板上实测 `stats()['blk_on'] == 0.3`、依次 `set_backlight(0.3/0.1/0.5/0.8/1.0)` 全无异常、无闪烁。**新增 8.2「屏幕示例程序」10 个完整可运行示例**（文字/滚屏/实时变量/gfx 原语全览/图文混排/动画/反色/背光调光与对比度/屏自检/终端式输出），全部走 `screen` 抽象层、OLED 与 ST7586S 通用、不写死 21/8/128/1024；已刷板逐个跑过（EX1 全通过；EX2 的多行块在本 shell 里需按 shell 规则输入；EX3 之后板子 USB 串口停止回显，需重新插拔/复位才能继续跑剩下的例子，见 12 节）。**未重冻结**。第二十次：**ST7586S 切到 3 线串行模式并按实际接线激活**——转接板实物没有 D/C 引出脚（原理图 V2.0 画了但没焊出），改为每帧 9 位（A0 位 + 8 位数据）；nRF52833 SPIM 无 16 位帧字段（TPD 是 nRF54 才有），C 层 `spi_write3()` 把连续 9 位帧 MSB-first 打包成位流一次推完（整行 80 字节 = 720 位 = 90 字节），CSB 拉高复位屏的位计数器、丢弃 ≤7 位填充，与厂商例程每帧拉 CS 同一同步规则；`DC_PIN=None` 即 3 线、填引脚号切回 4 线；纯 Python 回退明确拒绝 3 线（`machine.SPI` 忽略 `bits=`）。引脚按用户实际接线填入源码并激活：CS=10(P8)/RST=9(P9)/BLK=12(P12)/DC=None，SPI P13/P15(+P14 占位)。位打包 PC 对拍 `3WIRE_PACK_OK`（12094 帧逐位 + 整行 + 命令案例）；全量重编译 `text 293792`（+344），合并余量 **36,049 字节**，已刷板（hex `8b39d445…`），板上实测 `kind st7586s`、`40×20`、`backend c`、`wire 3`、`ready True`、`last_error None`，3 线整帧 2M/4M/8M = **99.0/64.0/47.0 ms**、干净帧 21.9 ms，板子全程存活。**待用户点亮屏实机验收，未重冻结**。第十九次：**`/flash` 从 64K 缩到 32K，换出 32K 代码区**——`boards/nrf52833_512k_128k.ld` 加 `_fs_size = 32K`，`_fs_start` 移到 `0x078000`；C 侧靠 `extern _fs_start/_fs_end` 自动跟随，无需改代码。顺带修好工作区 venv（MSYS Python 升 3.15.2 后旧 venv 起不来，必须用 `bash -lc` 重建；`PYTHONPATH` / `--target` 在 MSYS Python 下均无效）与 make 的 `python3` 必须是 `/c/msys64/usr/bin` 的真解释器（WindowsApps stub → exit 49）。第十八次：**ST7586S 驱动按 3.5 寸厂商资料重做并加 C 后端**——新增 `ports/nrf/modules/board/modst7586s.c`（Python 模块 `st7586s_hw`，SPIM1 + DMA，整帧/脏行推送零分配），`st7586s.py` 改为薄壳（C 优先、纯 Python 回退，`stats()['backend']` 可查）；发现**背光 BLK 是必要控制脚**（转接板 1.2K + 8050 NPN 驱 LEDK，高=亮，三份厂商例程都先 `led=1`，漏接即全黑）；参数按这块 TSF8G1214FPC-A1-E 的厂商例程校正为 `VOP=0xF1`、`BIAS=0x02` + 温度补偿 `0xF1/0x15`，新增 `USE_OTP`；新增 `set_baudrate` 与 `set_chunk`（CSB burst 调优）。4 线模式打包算法 PC 端对拍 13440 用例全等。第十七次：**已冻结最新稳定版 `STABLE_20261210/`**——固件 `42e29f8d…` 与板上完全一致、`APP.apk` 与 `nus-app-apk/app-debug.apk` 逐字节相同，39 文件两列清单校验全部 OK。第十六次：本轮固件修复（显示脏页整页推送、清屏 92 µs、headless 循环节拍、键盘按下沿解码 + C 层 8 槽 HVX FIFO）**已刷板并实机验收**，板上固件为 `42e29f8d…`（`text 290612`）；实测 CPU 64.00 MHz，`sd_clock_hfclk_request()` 无收益已撤销；ST7586S 已接 CS/DC/RST 实测。App 端新增**手机蓝牙未开启提示**：原生 App 连接前用 `BleClient.isEnabled()` 预检，未开则明确提示「这不是板子的问题」并给开启指引；浏览器路径无法预检，改在连接失败时识别蓝牙未开类错误给出同样提示。第十五次：**ST7586S 240×160 驱动写完并验证**（4 线 SPI、按用户给的边接口 P13/P14/P15 固定 SPI、渲染层已按后端泛化为 40×20 字符），见 8.1；顺带修正 10 节「SPI 引脚固定 nRF 13/14/15」的旧错误。第十四次：已冻结稳定版 `STABLE_20261209/`，含无屏 headless 支持；并修好旧快照 `SHA256SUMS.txt` 三列格式导致 `sha256sum -c` 全部失败的问题。第十三次：无屏 headless 模式**用户实机验收通过**；`C:\msys64` 工具链已重新装回并全量重编译验证，见 13 节）
 固件版本：microbit_v2_ble_hid_shell.hex（SHA-256 `42e29f8d4cddc52767dd8bedc55f7ef250cfdc44eb08328e89133135eea428ad`，本轮已重编译并刷入）
-App 版本：nus-app-apk/app-debug.apk（4,153,234 字节，SHA-256 `282baf4e771961bc5fdaecba34ca95033b3bdb6ccfdcbd294eb6943c26ff993c`，commit `7770eea`，Actions run `47965378969`）
+App 版本：nus-app-apk/app-debug.apk（4,168,333 字节，SHA-256 `de333feb4a693942bd5ce3744b8d276f4d3dead9939b7560f64fede3e525587b`，commit `634dd3a`，Actions run `48499850792`）
 </script>
 
 <script>
